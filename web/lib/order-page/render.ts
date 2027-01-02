@@ -112,7 +112,7 @@ export function priceListPage(
   return page(
     catalog.businessName,
     html`<header><h1>${catalog.businessName}</h1><p class="small">Ordering as ${catalog.resellerName}</p></header>
-<div class="banner"><strong>Delivery on ${formatShortDate(catalog.deliveryDate)}</strong><span class="small">Orders placed after ${formatClock(catalog.cutoff)} go to the next delivery day.</span>${closesToday}</div>${closed}
+<div class="banner parcel"><strong>Delivery on ${formatShortDate(catalog.deliveryDate)}</strong><span class="small">Orders placed after ${formatClock(catalog.cutoff)} go to the next delivery day.</span>${closesToday}</div>${closed}
 ${offers}${errors}${form}${recent}`,
   );
 }
@@ -149,7 +149,7 @@ export function confirmationPage(token: string, order: LinkOrderView, { notice, 
   const placed = order.status === "placed";
   return page(
     heading,
-    html`${notice ? html`<p class="errors" role="alert">${notice}</p>` : ""}<div class="card">
+    html`${notice ? html`<p class="errors" role="alert">${notice}</p>` : ""}<div class="card parcel">
 <h1 class="title">${heading}</h1>
 <p>Delivery on ${formatShortDate(order.deliveryDate)} ${badge(order.status)}${order.paid ? html` <span class="badge paid">Paid</span>` : ""}</p>
 <table><thead><tr><th scope="col">Product</th><th scope="col" class="r">Qty × price</th><th scope="col" class="r">Total</th></tr></thead>

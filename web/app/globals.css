@@ -23,6 +23,23 @@ body {
 a {
   color: var(--accent);
 }
+/* No more weight than the rule above, so that a link drawn as a button keeps the button's colour. */
+a:where(:hover) {
+  color: var(--accent-strong);
+}
+
+/* A pointer on everything that can be pressed or chosen, with no weight, so that what is disabled is barred. */
+:where(button, select, label:has(> input[type="checkbox"]), input[type="checkbox"], input[type="file"]) {
+  cursor: pointer;
+}
+:disabled,
+label:has(> input:disabled) {
+  cursor: not-allowed;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
 
 :focus-visible {
   outline: 2px solid var(--accent);

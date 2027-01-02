@@ -3,7 +3,6 @@
 // business and role every page works on. A signed-in user without a business is sent to /setup,
 // when they sign in and on every poll, so a removed staff member leaves within 30 seconds.
 import Image from "next/image";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -12,9 +11,10 @@ import { ICON_PATH } from "@/lib/brand";
 import { useApi } from "@/lib/dashboard/api";
 import { branchesAfter, businessAfter, keepBranch, readBranches } from "@/lib/dashboard/branches";
 import { loadCounts } from "@/lib/dashboard/counts";
-import { navFor, roleOf, type Role } from "@/lib/dashboard/roles";
+import { roleOf, type Role } from "@/lib/dashboard/roles";
 import { useLoad } from "@/lib/dashboard/use-load";
 import ui from "../../ui.module.css";
+import { DashboardNav } from "./dashboard-nav";
 
 const POLL_MS = 30_000;
 const NO_BRANCHES: BranchView[] = [];
@@ -45,6 +45,7 @@ export function useShell(): ShellValue {
 export function Shell({ children }: { children: React.ReactNode }) {
   const api = useApi();
   const router = useRouter();
+  // Read here and handed down: read in a component of this one, it leaves the server's shell in the document, hidden.
   const pathname = usePathname();
   const [business, setBusiness] = useState<BusinessView | null>(null);
   const [role, setRole] = useState<Role | null>(null);
@@ -138,36 +139,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <a href="#content" className={ui.skip}>
+        Skip to content
+      </a>
       <header className={ui.appBar}>
         <div className={ui.appBarInner}>
           <span className={ui.identity}>
             <Image src={ICON_PATH} alt="" width={24} height={24} loading="eager" />
             <span className={ui.business}>{business?.name ?? "county"}</span>
           </span>
-          <nav className={ui.nav} aria-label="Dashboard">
-            {(business && role ? navFor({ tenant: business, role: apiRole }) : []).map((item) => {
-              const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const showCount = item.href === "/orders" && placed > 0;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={ui.navLink}
-                  aria-current={current ? "page" : undefined}
-                  aria-label={showCount ? `Orders, ${placed} to confirm` : undefined}
-                >
-                  {item.label}
-                  {showCount && <span className={ui.count}>{placed}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-          <button type="button" className={ui.textButton} onClick={() => signOut({ redirectTo: "/" })}>
+          <button type="button" className={`${ui.textButton} ${ui.signOut}`} onClick={() => signOut({ redirectTo: "/" })}>
             Sign out
           </button>
+          <DashboardNav pathname={pathname} me={business && role && { tenant: business, role: apiRole }} placed={placed} />
         </div>
       </header>
-      <main className={ui.main}>
+      <main id="content" tabIndex={-1} className={ui.main}>
         {business && role && (branches || failures > 0) ? (
           <ShellContext.Provider
             value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, toast }}
@@ -189,13 +176,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Three grey rows for a first load only (UI design, section 8). */
+/** Three grey rows for a first load only (UI design, section 8), which a screen reader hears as "Loading". */
 export function Placeholder() {
   return (
-    <div aria-hidden="true">
-      <div className={ui.placeholderRow} />
-      <div className={ui.placeholderRow} />
-      <div className={ui.placeholderRow} />
-    </div>
+    <>
+      <p className="visually-hidden">Loading</p>
+      <div aria-hidden="true">
+        <div className={ui.placeholderRow} />
+        <div className={ui.placeholderRow} />
+        <div className={ui.placeholderRow} />
+      </div>
+    </>
   );
 }

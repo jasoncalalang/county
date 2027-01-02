@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Response } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { contrast } from "../lib/contrast.fixtures";
 import { E2E_AUTH_SECRET } from "../playwright.config";
 import { expectCountyIcons } from "./icons";
 
@@ -10324,4 +10325,470 @@ test("online payments: a reseller who opens the order again has it asked for, an
   await reseller.goto(`${link}/orders/${orderId}`);
   await expect(reseller.getByText("Paid", { exact: true })).toBeVisible();
   await expect(reseller.getByText("If you have paid")).toHaveCount(0);
+});
+
+// The anti-slop audit applied to the screens (plan anti-slop-ui). These tests read what the browser computed, its
+// styles and its boxes, and never the text of a stylesheet.
+
+/** An owner of a business with an order to confirm, so that Orders in the bar has its count. */
+async function barWithCount(browser: Browser, baseURL: string, width: number, path: string) {
+  const page = await signedIn(browser, baseURL, width);
+  await page.goto(path);
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link", { name: "Orders, 1 to confirm" })).toBeAttached();
+  await expect(nav.getByRole("link")).toHaveCount(11);
+  return { page, nav };
+}
+
+const boxOf = async (what: Locator) => (await what.boundingBox())!;
+
+test("navigation: Sign out is beside the business name and the links are under it, the day's work first and the rest apart and smaller", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  for (const width of [900, 1100, 1280]) {
+    const { page, nav } = await barWithCount(browser, baseURL!, width, "/orders");
+    const signOut = await boxOf(page.getByRole("button", { name: "Sign out" }));
+    const name = await boxOf(page.getByRole("banner").getByText("Nena's Longganisa"));
+    const middle = name.y + name.height / 2;
+    expect(middle, `the name is above Sign out at ${width} px`).toBeGreaterThan(signOut.y);
+    expect(middle, `the name is under Sign out at ${width} px`).toBeLessThan(signOut.y + signOut.height);
+    const links = await Promise.all((await nav.getByRole("link").all()).map(boxOf));
+    for (const link of links) expect(link.y, `a link is beside Sign out at ${width} px`).toBeGreaterThanOrEqual(signOut.y + signOut.height);
+
+    const sizeOf = (label: string) => nav.getByRole("link", { name: label, exact: true }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(await sizeOf("Settings"), `Settings at ${width} px`).toBeLessThan(await sizeOf("Stock"));
+    if (width === 1280) {
+      expect(new Set(links.map(({ y }) => y)).size, "rows of links at 1280 px").toBe(1);
+      const gap = (i: number) => links[i].x - (links[i - 1].x + links[i - 1].width);
+      expect(gap(7), "the room between Stock and Settings").toBeGreaterThan(gap(6) + 8);
+    }
+    await page.context().close();
+  }
+});
+
+test("phone: the link of the page that is open is in view in the navigation", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  for (const [path, label] of [["/reports", "Reports"], ["/settings", "Settings"]]) {
+    const { page, nav } = await barWithCount(browser, baseURL!, PHONE, path);
+    const current = nav.getByRole("link", { name: label, exact: true });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await expectInView(current, `the link to ${label}`);
+    await expectFits(page, label);
+    await page.context().close();
+  }
+});
+
+/** What is drawn round a control, or its own ground when it has no line, against the first ground behind it. */
+async function edgeContrast(control: Locator): Promise<number> {
+  const { edge, behind } = await control.evaluate((el) => {
+    const drawn = getComputedStyle(el);
+    const lined = drawn.borderTopStyle !== "none" && parseFloat(drawn.borderTopWidth) > 0;
+    let under = el.parentElement!;
+    while (getComputedStyle(under).backgroundColor === "rgba(0, 0, 0, 0)") under = under.parentElement!;
+    return { edge: lined ? drawn.borderTopColor : drawn.backgroundColor, behind: getComputedStyle(under).backgroundColor };
+  });
+  return contrast(edge, behind);
+}
+
+/** Fails with every control whose edge is under 3:1. */
+async function expectEdges(controls: Record<string, Locator>) {
+  const weak: string[] = [];
+  for (const [what, control] of Object.entries(controls)) {
+    await expect(control, what).toBeVisible();
+    const ratio = await edgeContrast(control);
+    if (ratio < 3) weak.push(`${what}: ${ratio.toFixed(2)}`);
+  }
+  expect.soft(weak, "controls with an edge under 3:1").toEqual([]);
+}
+
+test("the edges of the dashboard's controls are 3:1 or more against what is behind them", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  await expectEdges({
+    "the search box": page.getByLabel("Search orders"),
+    "a chip that is not pressed": page.getByRole("button", { name: /^Placed/ }),
+    "an arrow of the date": page.getByRole("button", { name: "Next delivery day" }),
+    "the date": page.getByLabel("Choose a delivery date"),
+    "a secondary button": page.getByRole("button", { name: "Confirm", exact: true }).filter({ visible: true }),
+  });
+  await page.goto("/quotes/new");
+  await expectEdges({
+    "a select": page.getByLabel("Reseller", { exact: true }),
+    "a quantity": page.getByLabel("Quantity of Tocino"),
+    "a note": page.getByLabel("Note for the reseller (optional)"),
+  });
+  await page.goto("/settings");
+  await expectEdges({
+    "a text input": page.getByLabel("Business name"),
+    "a day": page.getByRole("group", { name: "Delivery days" }).locator("label").first(),
+  });
+  await page.goto("/products");
+  await page.getByRole("switch").filter({ visible: true }).first().click();
+  await expectEdges({ "a switch that is off": page.getByRole("switch", { checked: false }).filter({ visible: true }) });
+  await page.getByRole("button", { name: "₱120.00" }).click();
+  await expectEdges({ "a price in its row": page.getByRole("row").getByRole("textbox") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add product" }).click();
+  await expectEdges({ "the box of a price": page.getByRole("dialog", { name: "Add product" }).getByLabel("Price").locator("..") });
+});
+
+test("the edges of the reseller's controls are 3:1 or more against what is behind them", async ({ page, request }) => {
+  const { link } = await ordinaryPhoneBusiness(request);
+  await page.goto(link);
+  await expectEdges({
+    "a quantity": page.getByLabel("Quantity of Tocino"),
+    "the note": page.getByLabel("Note for your supplier (optional)"),
+  });
+});
+
+/** Fails with every control that looks the same under the pointer, or held down, as at rest. */
+async function expectAnswersPointer(page: Page, controls: Record<string, Locator>) {
+  const look = (control: Locator) =>
+    control.evaluate((el) => {
+      const { color, backgroundColor, borderTopColor, borderBottomColor, textDecorationLine, textDecorationColor, textDecorationThickness } = getComputedStyle(el);
+      return [color, backgroundColor, borderTopColor, borderBottomColor, textDecorationLine, textDecorationColor, textDecorationThickness].join(" ");
+    });
+  const same: string[] = [];
+  for (const [what, control] of Object.entries(controls)) {
+    await page.mouse.move(0, 0);
+    await expect(control, what).toBeVisible();
+    const rest = await look(control);
+    await control.hover();
+    if ((await look(control)) === rest) same.push(`${what}, hovered`);
+    await page.mouse.down();
+    if ((await look(control)) === rest) same.push(`${what}, held down`);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+  expect(same, "controls that do not answer the pointer").toEqual([]);
+}
+
+test("the dashboard's controls look different under the pointer and held down", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/orders");
+  const inRow = (name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true });
+  await expectAnswersPointer(page, {
+    "a secondary button": inRow("Confirm"),
+    "a danger button": inRow("Cancel"),
+    "a text button": page.getByRole("button", { name: "Sign out" }),
+    "a chip": page.getByRole("button", { name: /^Placed/ }),
+    "an arrow of the date": page.getByRole("button", { name: "Next delivery day" }),
+    "a link of the navigation": page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Products" }),
+  });
+});
+
+test("a day and a price to edit look different under the pointer and held down", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const day = page.getByRole("group", { name: "Delivery days" }).locator("label").first();
+  await expectAnswersPointer(page, { "a day": day });
+  await day.hover();
+  const ground = () => day.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const hovered = await ground();
+  await page.mouse.down();
+  expect(await ground(), "a day's ground while it is held down").not.toBe(hovered);
+  await page.mouse.up();
+  await page.goto("/products");
+  await expectAnswersPointer(page, { "a price": page.getByRole("button", { name: "₱120.00" }) });
+});
+
+test("a control that is disabled is barred, and does not answer the pointer", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const disabled = async (control: Locator) => {
+    await expect(control).toBeEnabled();
+    await control.evaluate((el) => ((el as HTMLInputElement | HTMLButtonElement).disabled = true));
+    return control;
+  };
+  const styleOf = (control: Locator) =>
+    control.evaluate((el) => {
+      const { cursor, backgroundColor, borderTopColor, textDecorationColor } = getComputedStyle(el);
+      return { cursor, look: [backgroundColor, borderTopColor, textDecorationColor].join(" ") };
+    });
+  const wrong: string[] = [];
+  const expectBarred = async (what: string, control: Locator) => {
+    await page.mouse.move(0, 0);
+    const rest = await styleOf(control);
+    if (rest.cursor !== "not-allowed") wrong.push(`${what}: ${rest.cursor}`);
+    await control.hover({ force: true });
+    if ((await styleOf(control)).look !== rest.look) wrong.push(`${what}: answers the pointer`);
+  };
+  await page.goto("/import");
+  await expectBarred("a file input", await disabled(page.getByRole("region", { name: "Import products" }).getByLabel("Choose a CSV file")));
+  await page.goto("/products");
+  const active = await disabled(page.getByRole("switch").filter({ visible: true }).first());
+  await expectBarred("a switch", active);
+  await expectBarred("its label", active.locator(".."));
+  await expectBarred("a secondary button", await disabled(page.getByRole("button", { name: "Search", exact: true })));
+  await expectBarred("a main button", await disabled(page.getByRole("button", { name: "Add product" })));
+  await expectBarred("a text button", await disabled(page.getByRole("button", { name: "Sign out" })));
+  expect(wrong).toEqual([]);
+});
+
+test("the reseller's Cancel looks different under the pointer and held down", async ({ page, request }) => {
+  const { link } = await ordinaryPhoneBusiness(request);
+  await page.goto(link);
+  await expectAnswersPointer(page, { Cancel: page.getByRole("button", { name: "Cancel" }) });
+});
+
+test("a main button that is a link can be read under the pointer", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/quotes");
+  const add = page.getByRole("link", { name: "New quote" }).first();
+  await add.hover();
+  const { color, ground } = await add.evaluate((el) => ({ color: getComputedStyle(el).color, ground: getComputedStyle(el).backgroundColor }));
+  expect(contrast(color, ground), `${color} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+});
+
+test("the pointer says what can be pressed or chosen, and what cannot", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const cursorOf = (control: Locator) => control.evaluate((el) => getComputedStyle(el).cursor);
+  const cursors: Record<string, string> = {};
+  await page.goto("/import");
+  const products = page.getByRole("region", { name: "Import products" });
+  await expect(products.getByLabel("Choose a CSV file")).toBeEnabled();
+  cursors["a file to choose"] = await cursorOf(products.getByLabel("Choose a CSV file"));
+  cursors["a button"] = await cursorOf(products.getByRole("button", { name: "Download a template" }));
+  cursors["a disabled button"] = await cursorOf(products.getByRole("button", { name: "Import", exact: true }));
+  await page.goto("/quotes/new");
+  cursors["a select"] = await cursorOf(page.getByLabel("Reseller", { exact: true }));
+  await page.goto("/settings");
+  const monday = page.getByRole("group", { name: "Delivery days" }).getByLabel("Mon");
+  cursors["a checkbox"] = await cursorOf(monday);
+  cursors["its label"] = await cursorOf(monday.locator(".."));
+  expect(cursors).toEqual({
+    "a file to choose": "pointer",
+    "a button": "pointer",
+    "a disabled button": "not-allowed",
+    "a select": "pointer",
+    "a checkbox": "pointer",
+    "its label": "pointer",
+  });
+});
+
+test("a dashboard page's title names its screen, and nothing of the business or of the address", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  const settings = { name: "Nena's <b>House</b>", cutoff: "16:00", deliveryDays: [1, 2, 3, 4, 5, 6, 7] };
+  expect((await request.put(`${API}/settings`, { headers: OWNER, data: settings })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/price-tiers");
+  await expect(page).toHaveTitle("Price tiers, county");
+  await page.goto("/import");
+  await expect(page).toHaveTitle("Import, county");
+
+  const nav = page.getByRole("navigation", { name: "Dashboard" });
+  await expect(nav.getByRole("link")).toHaveCount(11);
+  for (const label of ["Orders", "Quotes", "Delivery reports", "Production run", "Resellers", "Products", "Stock", "Settings", "Staff", "Audit log", "Reports"]) {
+    await nav.getByRole("link", { name: new RegExp(`^${label}`) }).click();
+    await expect(page.getByRole("heading", { name: label, level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle(`${label}, county`);
+  }
+
+  await page.goto(`/orders/${orderId}`);
+  await expect(page).toHaveTitle("Orders, county");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
+  await expect(page).toHaveTitle("Orders, county");
+
+  expect((await request.post(`${API}/__role`, { data: { role: "none" } })).status()).toBe(204);
+  await page.clock.runFor(31_000);
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page).toHaveTitle("county");
+});
+
+test("the first load says Loading to a screen reader, and to nobody once the page shows", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  const answer = await holdAnswer(page, "GET", /\/api\/me$/);
+  await page.goto("/orders");
+  const loading = page.getByRole("main").getByText("Loading", { exact: true });
+  await expect(loading).toBeAttached();
+  expect(await loading.evaluate((el) => el.closest("[aria-hidden]"))).toBeNull();
+  const { width, height } = await boxOf(loading);
+  expect(Math.max(width, height), "the size of the text in px").toBeLessThanOrEqual(1);
+
+  answer();
+  await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No orders yet" })).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});
+
+// Next streams a page with an id in its address into a hidden element, and takes what is in it from there. Read under
+// the shell, the address left the shell of the server there beside the one that is drawn, with its links and its main.
+test("a page with an id in its address is in the document once", async ({ browser, baseURL, request }) => {
+  const { orderId } = await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(page.locator("nav")).toHaveCount(1);
+});
+
+test("a keyboard user skips the links: the first Tab shows the way to the content, and Enter takes it", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const { page, nav } = await barWithCount(browser, baseURL!, 1280, "/orders");
+  await expect(page.getByLabel("Search orders")).toBeVisible();
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  const bottom = async () => {
+    const box = await boxOf(skip);
+    return box.y + box.height;
+  };
+  if (await skip.count()) expect(await bottom(), "the link before it is focused").toBeLessThanOrEqual(0);
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.textContent), "the first Tab").toBe("Skip to content");
+  expect((await boxOf(skip)).y, "the top of the link").toBeGreaterThanOrEqual(0);
+  await expectInView(skip, "the link");
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("main").locator(":focus")).toHaveCount(1);
+  await expect(nav.locator(":focus")).toHaveCount(0);
+});
+
+test("Tab goes through the bar as it is read: Sign out, at the end of the first row, before the links", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const { page, nav } = await barWithCount(browser, baseURL!, 1280, "/orders");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link").first()).toBeFocused();
+});
+
+/** Fails with every text drawn in capitals or tracked, and with every one of `sized` that is not 14 px. */
+async function expectSentenceCase(sized: Record<string, Locator>, others: Record<string, Locator>) {
+  const wrong: string[] = [];
+  for (const [what, text] of Object.entries({ ...sized, ...others })) {
+    await expect(text, what).toBeVisible();
+    const drawn = await text.evaluate((el) => {
+      const { textTransform, letterSpacing, fontSize } = getComputedStyle(el);
+      return { textTransform, letterSpacing, fontSize };
+    });
+    if (drawn.textTransform !== "none" || drawn.letterSpacing !== "normal") wrong.push(`${what}: ${drawn.textTransform}, ${drawn.letterSpacing}`);
+    if (what in sized && drawn.fontSize !== "14px") wrong.push(`${what}: ${drawn.fontSize}`);
+  }
+  expect.soft(wrong, "texts in capitals, tracked or not 14 px").toEqual([]);
+}
+
+test("labels, column headers, terms and badges are in sentence case, on the dashboard and on the reseller's pages", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expectSentenceCase(
+    { "a column header": page.getByRole("columnheader", { name: "Product" }), "a fact's term": page.getByRole("term").filter({ hasText: "Delivery date" }) },
+    { "a badge": page.getByText("Placed", { exact: true }) },
+  );
+  await page.goto("/settings");
+  await expectSentenceCase({ "a form label": page.getByText("Business name", { exact: true }) }, {});
+
+  await page.goto(link);
+  await expectSentenceCase({ "the reseller's form label": page.getByText("Note for your supplier (optional)") }, { "the reseller's badge": page.getByText("Placed", { exact: true }) });
+  await page.goto(`${link}/orders/${orderId}`);
+  await expectSentenceCase({ "the reseller's column header": page.getByRole("columnheader", { name: "Product" }) }, {});
+});
+
+test("green is the main action, the current page and a checked box; what else can be done is ink, underlined", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const { page, nav } = await barWithCount(browser, baseURL!, 1280, "/orders");
+  const drawn = (of: Locator, style: string) => of.evaluate((el, name) => getComputedStyle(el).getPropertyValue(name), style);
+  const INK = "rgb(28, 25, 23)";
+  const GREEN = "rgb(23, 107, 58)";
+  const signOut = page.getByRole("button", { name: "Sign out" });
+  const current = nav.getByRole("link", { name: "Orders, 1 to confirm" });
+  const pressed = page.getByRole("button", { name: /^All/ });
+  await expect(pressed).toHaveAttribute("aria-pressed", "true");
+  const found: Record<string, string> = {
+    "Sign out": await drawn(signOut, "color"),
+    "its line": await drawn(signOut, "text-decoration-line"),
+    "the current link": await drawn(current, "color"),
+    "the line under it": await drawn(current, "border-bottom-color"),
+    "a pressed chip": await drawn(pressed, "background-color"),
+  };
+  await page.goto("/resellers");
+  const inRow = page.getByRole("row").getByRole("button", { name: "Link", exact: true });
+  found["an action in a row"] = await drawn(inRow, "color");
+  found["the line of an action in a row"] = await drawn(inRow, "text-decoration-line");
+  found["the main button"] = await drawn(page.getByRole("button", { name: "Add reseller" }), "background-color");
+  await page.goto("/settings");
+  found["a checkbox"] = await drawn(page.getByRole("group", { name: "Delivery days" }).getByLabel("Mon"), "accent-color");
+  expect(found).toEqual({
+    "Sign out": INK,
+    "its line": "underline",
+    "the current link": INK,
+    "the line under it": GREEN,
+    "a pressed chip": INK,
+    "an action in a row": INK,
+    "the line of an action in a row": "underline",
+    "the main button": GREEN,
+    "a checkbox": GREEN,
+  });
+});
+
+test("the hint under Pay is clear of the button", async ({ browser, request }) => {
+  const { link, orderId } = await confirmedOrder(request);
+  await connectAccount(request, LIVE_KEY);
+  const page = await resellerPage(browser);
+  await page.goto(`${link}/orders/${orderId}`);
+  const button = await boxOf(payButton(page));
+  const hint = await boxOf(page.getByText("You pay by QR Ph, from GCash, Maya or your bank's app."));
+  expect(hint.y - (button.y + button.height), "the room between the button and the hint in px").toBeGreaterThanOrEqual(8);
+});
+
+const TAPE = { content: '""', width: "32px", height: "8px", colour: "rgb(217, 142, 4)" };
+
+/** The strip over the top edge of a card, or null when it has none. */
+function tapeOf(card: Locator): Promise<typeof TAPE | null> {
+  return card.evaluate((el) => {
+    const { content, width, height, backgroundColor } = getComputedStyle(el, "::before");
+    return content === "none" ? null : { content, width, height, colour: backgroundColor };
+  });
+}
+
+test("the parcel's tape is on an order and on its delivery, with JavaScript off for the reseller, and on nothing else", async ({ browser, baseURL, request }) => {
+  const { link, orderId } = await ordinaryPhoneBusiness(request);
+  const quoteId = await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${quoteId}/send`, { headers: OWNER })).status()).toBe(200);
+  const taped: Record<string, typeof TAPE | null> = {};
+
+  const reseller = await resellerPage(browser);
+  await reseller.goto(link);
+  taped["the delivery"] = await tapeOf(reseller.locator("div", { has: reseller.getByText(/^Delivery on /) }).last());
+  taped["a recent order"] = await tapeOf(reseller.getByRole("listitem").filter({ hasText: "#1" }).first());
+  await reseller.goto(`${link}/orders/${orderId}`);
+  taped["the reseller's order"] = await tapeOf(reseller.locator("div", { has: reseller.getByRole("heading", { name: "Order #1 placed" }) }));
+  await reseller.goto(`${link}/quotes/${quoteId}`);
+  taped["the reseller's quote"] = await tapeOf(reseller.locator("div", { has: reseller.getByRole("heading", { name: "Quote #Q1" }) }));
+
+  const page = await signedIn(browser, baseURL!);
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.getByRole("heading", { name: "Order #1" })).toBeVisible();
+  taped["an order"] = await tapeOf(page.getByRole("complementary"));
+  await page.goto(`/quotes/${quoteId}`);
+  await expect(page.getByRole("heading", { name: "Quote #Q1" })).toBeVisible();
+  taped["a quote"] = await tapeOf(page.getByRole("complementary"));
+  await page.goto("/settings");
+  await expect(page.getByLabel("Business name")).toBeVisible();
+  taped["a card of Settings"] = await tapeOf(page.getByRole("region", { name: "Online payments" }));
+  await page.setViewportSize({ width: PHONE, height: 900 });
+  for (const [path, heading] of [["/orders", "Orders"], ["/products", "Products"]]) {
+    await page.goto(path);
+    await expect(page.getByRole("main").getByRole("listitem").first()).toBeVisible();
+    taped[`a card of ${heading}`] = await tapeOf(page.getByRole("main").getByRole("listitem").first());
+  }
+  expect(taped).toEqual({
+    "the delivery": TAPE,
+    "a recent order": null,
+    "the reseller's order": TAPE,
+    "the reseller's quote": null,
+    "an order": TAPE,
+    "a quote": null,
+    "a card of Settings": null,
+    "a card of Orders": null,
+    "a card of Products": null,
+  });
 });

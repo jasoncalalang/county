@@ -210,7 +210,7 @@ public final class FakeSemaphore implements QuarkusTestResourceLifecycleManager 
   }
 
   /** What Semaphore says of one text: it names the account and the number, which nobody may keep. */
-  static String message(Object id, String status) {
+  public static String message(Object id, String status) {
     return "{\"message_id\":"
         + id
         + ",\"user_id\":4711,\"user\":\"rosa@example.test\",\"account\":\"Rosa\","

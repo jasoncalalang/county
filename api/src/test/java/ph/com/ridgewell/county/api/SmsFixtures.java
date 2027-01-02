@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import javax.sql.DataSource;
 
 /** The Semaphore connections and the texts of a business as stored (plan PI19, C). */
 final class SmsFixtures {
@@ -18,6 +19,18 @@ final class SmsFixtures {
   static final String MESSAGE =
       "INSERT INTO sms_message(tenant_id,reseller_id,order_id,kind,state,reason,at,not_before)"
           + " VALUES (?,?,?,?,?,?,now(),now())";
+
+  /**
+   * Sees to whatever other tests left: a round is of every business of the schema, so a test that
+   * runs one begins with nothing to do but its own.
+   */
+  static void nothingLeft(DataSource source) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE sms_message SET state = 'skipped', reason = 'expired' WHERE state = 'pending'");
+    }
+  }
 
   /** The connections of a business, oldest first, with every column. */
   static List<Map<String, Object>> connections(Connection c, long tenant) throws SQLException {

@@ -4,7 +4,7 @@ import { hasStatus, TRY_AGAIN } from "./errors";
 import type { Get } from "./paging";
 
 // The member's own email about notifications (plan PI19, ADR 0028). The address is the one they sign in with: it is
-// shown to them and goes nowhere else, so nothing here but emailSwitch takes it.
+// put in no web address, title, toast or log, so nothing here but emailSwitch takes it.
 
 const SETTINGS = "/notifications/settings";
 

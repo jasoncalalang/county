@@ -105,7 +105,7 @@
     flex-wrap: wrap;
     margin: 0 -6px;
   }
-  /* Twelve links and two counts fit one row of 1100 px. */
+  /* At 1280 px twelve links and two counts fit one row; in a wide font, such as DejaVu Sans, on every page only with one digit on each. */
   .navLink {
     gap: 4px;
     padding: 0 6px;

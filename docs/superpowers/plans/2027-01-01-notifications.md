@@ -135,10 +135,10 @@ decides every right; a screen that hides a button is a courtesy, never the contr
 |---|---|---|---|
 | T27 | A reseller's name made of markup or script runs in a member's browser: in the list, a dialog's title, a toast | React renders it as text; no file sets inner HTML (`structure.test.ts`, which reads the new files too); the sentence is built as strings, never as HTML | D-W3, D-E2, E-W2, E-E2 |
 | T28 | An address in the list is made from data and leads out of the dashboard | An address is `/orders/<id>` or `/quotes/<id>`, and only when the id is a whole number above 0; else the row has no link | D-W3 |
-| T29 | The member's email address gets into an address bar, a tab's title, a request's address, a toast or the console | It is rendered as text in one place, from the shell's own read of `/me`; no function of `web/lib` takes it but `emailSwitch`, which returns sentences | D-W5, D-E4 |
-| T30 | A signed-out visitor opens `/notifications` or `/settings/texts` and sees the dashboard's frame | `proxy.ts` lists both, in `DASHBOARD` and in the matcher | D-W6, E-W4 |
+| T29 | The member's email address gets into an address bar, a tab's title, a request's address, a toast or the console | On this screen it is rendered as text in one place, from the shell's own read of `/me` (set-up and Staff show addresses too); no function of `web/lib` takes it but `emailSwitch`, which returns sentences | D-W5, D-E4 |
+| T30 | A signed-out visitor opens `/notifications` or `/settings/texts` and sees the dashboard's frame | `proxy.ts` lists both, in `DASHBOARD` and in the matcher | D-W6, D-E6, E-W4 |
 | T31 | "Mark all as read" marks what the member never saw | It sends the id of the newest row on the screen, never the count and never a number of its own | D-W4, D-E3 |
-| T32 | A double press, or two answers out of order, on the mark, the switch, Connect, Turn on or Stop | Each control is disabled until its answer came; the mark, start and stop are safe to repeat in the API | D-E3, D-E4, E-E1, E-E2 |
+| T32 | A double press, or two answers out of order, on the mark, the switch, Connect, Turn on or Stop | Each control is disabled until its answer came; after the mark and after the switch what they changed is read again, so an earlier read is dropped; the mark, start and stop are safe to repeat in the API | D-E3, D-E4, E-E1, E-E2 |
 | T33 | A removed staff member keeps reading the list, or a member of another business sees a row or the count | The API answers 404 and nothing; the shell sends who has no business to set-up at its next poll; the real stack shows a second business nothing | D-E6, D-R1 |
 | T34 | The Semaphore key stays in the page: in React state, a field, an address, storage, a message or the console | An uncontrolled field of type password, read once at the press; emptied after every answer and when the page is left; no function returns or repeats what was typed; it travels only in the body of `PUT /settings/sms` | E-W1, E-E1 |
 | T35 | A staff member opens "Text messages", reads the list of texts or turns a reseller's texts on | Settings and `/settings/texts` are inside `OwnerOnly`, which mounts nothing and so asks nothing; "Turn on texts" is not rendered for staff; the API answers 403 whatever a screen shows | E-W2, E-W4, E-E4, E-R1 |
@@ -429,7 +429,9 @@ no live region, no toast is made, and the tab's title stays "Notifications, coun
      "Email is not set up on this server, so it cannot be turned on." Not set up and still on: the
      switch works, to turn it off, over "Email is not set up on this server, so nothing is sent."
    - The switch shows what the API last said. A press disables it until the answer came, then it
-     shows the answer. A refusal leaves it as it was and says below, in `ui.fieldError` with
+     shows the answer and has the focus back, unless the member went to another control meanwhile.
+     After a press that was saved the setting is read again, so that an earlier read, as after a
+     503, does not turn it back (both added by the review of PR D). A refusal leaves it as it was and says below, in `ui.fieldError` with
      `role="alert"`: the API's own sentence for a 503 ("Email is not set up on this server"), after
      which the setting is read again, else "Could not save, try again". A 401 says nothing.
    - Before the first answer: "Loading…" (`role="status"`). If it fails: "Could not load your email
@@ -803,8 +805,8 @@ says which change makes it fail.
 | D-W4 | `markUpTo`: the first row's id, null when it is read, null for no rows. `markedRead`. `markRead` posts `{upTo}` and nothing else; a 401 has no message, any other refusal "Could not save, try again". `listFailure` | `notifications.test.ts` | stub |
 | D-E3 | "Mark all as read" sends the id of the newest row on the screen: a notification that came after the list was read stays "New" and counted (T31). Then no "New", no pill, the toast, focus on the `h1`, no button. While the answer is held the button is disabled and a second press sends nothing (T32). A refusal changes nothing | demo | no button |
 | D-W5 | `emailSwitch`: off, on, not set up and off (disabled), not set up and on (enabled), with an address and with none; the sentences exactly. `readEmailSetting` refuses a body cut off. `saveEmail`: the answer; a 503 with the API's sentence and `readAgain`; a 404; a 401 with no message. `emailFailure`. No function but `emailSwitch` takes the address, and no message of a failure holds it (T29) | `notification-email.test.ts` | stub |
-| D-E4 | Off at first, with the address and the limit in words. A press sends `{email: true}` and the switch is on; again, off. Held: disabled, one request (T32). Not set up: disabled, with its sentence; on and not set up: it turns off. A 503 on saving: the sentence, then disabled. The read fails: its sentence. No address: its sentence. The address is in no address bar, title, request address, toast or console message (T29). Space turns the switch; it is a switch with a name and a description. An address of 60 characters makes no sideways scroll at 390 px | demo | no switch |
-| D-E6 | Staff see the link, the list, the button and their own switch. A member removed meanwhile is at set-up within a poll (T33). In front of an older API the link has no number, the page and the card say "not available yet", and nothing toasts | demo | guards where they pass at once: they fail when the page is put inside `OwnerOnly`, and when a 404 of the count is thrown |
+| D-E4 | Off at first, with the address and the limit in words. A press sends `{email: true}` and the switch is on; again, off. Held: disabled, one request (T32); after the answer it has the focus back, unless another control has it. An answer read before the press does not turn it back (T32). Not set up: disabled, with its sentence; on and not set up: it turns off. A 503 on saving: the sentence, then disabled. The read fails: its sentence. No address: its sentence. The address is in no address bar, title, request address, toast or console message (T29). Space turns the switch; it is a switch with a name and a description. An address of 60 characters makes no sideways scroll at 390 px | demo | no switch |
+| D-E6 | Signed out, `/notifications` leads to the sign-in page (T30). Staff see the link, the list, the button and their own switch. A member removed meanwhile is at set-up within a poll (T33). In front of an older API the link has no number, the page and the card say "not available yet", and nothing toasts | demo | guards where they pass at once: they fail when the page is put inside `OwnerOnly`, and when a 404 of the count is thrown |
 | D-R1 | Real stack: a placement from a link is in the owner's list and count, and in those of a staff member who joined; "Mark all as read" clears the owner's and not the staff member's; the switch is disabled under "Email is not set up on this server"; a second business has no row and no number, and its mark with the first one's id leaves the first one's unread (T33) | real `notifications.spec.ts` | a guard of the whole: it fails when `web/lib/dashboard/notifications.ts` reads another path |
 
 **PR E**
@@ -1031,7 +1033,9 @@ changed by any of them.
    `COUNTY_SEMAPHORE_API_URL` reach the API of the real-stack run as `COUNTY_PAYMONGO_API_URL` does.
    Answered by PR D: the wider font of the second browser run leaves "Notifications" and its pill in
    view at 390 px beside "Orders" with a count. At 1280 px twelve links with two counts did not fit
-   the bar, which this plan had not seen, so each has less room beside it from 900 px up.
+   the bar, which this plan had not seen, so each has less room beside it from 900 px up. In the
+   wider font they then fit one row with one digit on each count. With two digits on both counts, or
+   "99+" on Notifications, they wrap to a second row, and with two digits on one count on three pages.
 7. No attribute stops every browser from offering to keep what is typed into a password field. The
    key field is as the PayMongo one, which the reviews of PI17 passed.
 

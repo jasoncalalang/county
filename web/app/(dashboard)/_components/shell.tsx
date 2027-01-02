@@ -25,7 +25,7 @@ interface ShellValue {
   business: BusinessView;
   /** What the caller is in this business; the API refuses staff whatever the page shows. */
   role: Role;
-  /** The address the caller signs in with, or null when Google gave none. It is shown to them and goes nowhere else. */
+  /** The address the caller signs in with, or null when Google gave none. It is for text on the screen: never for a web address, a title, a toast or a log. */
   email: string | null;
   /** Every branch, closed ones too; none when they could not be read, or the API is of a release before them. */
   branches: BranchView[];

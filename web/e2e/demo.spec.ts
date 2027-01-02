@@ -11146,7 +11146,7 @@ function told(page: Page) {
   return async () => [...all, page.url(), await page.title(), ...(await page.locator("body > div[role=status], [role=status][aria-live]").allInnerTexts())];
 }
 
-// D-E4: the member's own, off until they turn it on. Their address is on this page and nowhere else (T29).
+// D-E4: the member's own, off until they turn it on. On this page their address is in the card only, and in no web address, title, toast or log (T29).
 for (const width of [1280, PHONE]) {
   test(`notifications: a member turns their own email on and off, and reads to whom it goes and the limit, at ${width} px`, async ({ browser, baseURL, request }) => {
     await ordinaryPhoneBusiness(request);

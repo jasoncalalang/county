@@ -11,6 +11,7 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import java.util.List;
 import ph.com.ridgewell.county.persistence.OrderActions;
 import ph.com.ridgewell.county.persistence.Orders;
+import ph.com.ridgewell.county.persistence.QuoteAnswers;
 import ph.com.ridgewell.county.persistence.Quotes;
 import ph.com.ridgewell.county.persistence.ResellerCatalog;
 
@@ -21,6 +22,7 @@ public class ResellerResource {
   @Inject ResellerCatalog catalog;
   @Inject OrderActions actions;
   @Inject Quotes quotes;
+  @Inject QuoteAnswers answers;
 
   @GET
   public Views.Catalog catalog(@PathParam("token") String token) {
@@ -95,7 +97,7 @@ public class ResellerResource {
       @PathParam("token") String token,
       @PathParam("id") long id,
       @jakarta.validation.constraints.NotNull @Valid Inputs.AcceptQuote input) {
-    var result = quotes.accept(token, id, input.idempotencyKey());
+    var result = answers.accept(token, id, input.idempotencyKey());
     return Response.status(result.replay() ? 200 : 201)
         .entity(OrderViews.order(result.order()))
         .build();
@@ -104,6 +106,6 @@ public class ResellerResource {
   @POST
   @Path("quotes/{id}/decline")
   public Views.Quote decline(@PathParam("token") String token, @PathParam("id") long id) {
-    return QuoteViews.quote(quotes.decline(token, id));
+    return QuoteViews.quote(answers.decline(token, id));
   }
 }

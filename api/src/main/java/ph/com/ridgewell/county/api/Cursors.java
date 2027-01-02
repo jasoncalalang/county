@@ -237,4 +237,11 @@ final class Cursors {
           1,
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.PaymentKey::new));
+
+  static final Codec<Paging.NotificationKey> NOTIFICATIONS =
+      new Codec<>(
+          "n",
+          1,
+          key -> List.of(key.id()),
+          parts -> id(parts.get(0)).map(Paging.NotificationKey::new));
 }

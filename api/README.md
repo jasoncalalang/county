@@ -83,7 +83,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 54 operations are `MEMBER` (the owner or a staff member of the business); 65 are `OWNER` only (the 11 before staff,
+verified token; 58 operations are `MEMBER` (the owner or a staff member of the business); 65 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -765,6 +765,19 @@ when it was paid in test mode (`test_paid`); any later session of the order ends
 The tests run against `FakePayMongo`, on this machine, and nothing here has been tried with a real account.
 Deploy note: V33 only adds, so the previous release starts on it and ignores it; see "Online payments" in `deploy/README.md` before rolling back.
 
+Notifications (PI19, ADR 0028; V34 `notification` and `notification_read`, V35 its key to the quote): every member of a business is told of six things, all done by the other side. A reseller placed an order from their link (`order_placed`),
+cancelled one (`order_cancelled`), accepted a quote (`quote_accepted`, with the order it placed, and no `order_placed` beside it), declined one (`quote_declined`) or reported a delivery (`discrepancy_reported`), or money came in online for an order, in live mode only (`paid_online`).
+Nobody is told of what a member did, of a request that was refused or of one that was sent again. What happened before this release is not made up for. All three operations are `MEMBER`, and a link has none.
+- `GET /notifications?limit=&after=` is what happened in the last 30 days, newest first: `{items: [{id, kind, at, orderId, orderNumber, quoteId, quoteNumber, resellerId, resellerName, branchId, unread}], nextCursor}`. The order is null for a declined quote, and the quote but for an answer to one.
+  The row holds ids, a kind and a time alone: the numbers and the name are read from the order, the quote and the reseller, so a name is the one the reseller has now. The branch is the order's; of a declined quote it is the one its reseller ordered from at that moment. Nothing is deleted after the 30 days.
+- `GET /notifications/count` is `{unread}`: how much of that the caller has not read, counted to 100. 100 means that or more.
+- `POST /notifications/read` `{upTo}` is 204: the caller has read everything up to that id. The mark is the caller's own, and the audit log has no entry of it. It never goes back, goes no further than the newest notification of the business, and is safe to send again, so it takes no idempotency key.
+  An id of another business is a number like any other, and marks nothing of that business. A missing `upTo`, or one that is no id, is 422 on `upTo`; a whole number too large to be read as one is 400, with no field.
+- **A mark can pass one that comes in late.** A row has its id before its transaction commits, so one with a lower id can appear just after a member marked a higher one. It is then in the list as read, although nobody saw it arrive. This is accepted, with no lock for it (decision 23 of the plan).
+
+`Notices` writes the row in the transaction of what it tells of, from what the caller holds, so the two are saved or undone as one. `notification.dispatched_at` is for the release that sends emails: this one never writes it, and nothing reads it yet.
+Deploy note: V34 and V35 only add, so the previous release starts on them and ignores them; see "Rolling back from the notifications release" in `deploy/README.md`.
+
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
 `OwnerImportResource`, take `{idempotencyKey, rows}` with 1 to 500 rows, each row the body of a single create (`Inputs.Product`,
@@ -864,6 +877,9 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   A business's `payment_connection` rows are written only under the business, for writing, which connecting and disconnecting a PayMongo account and, at a start, sealing again
   take alone, as a save of the settings does; they are not lock targets. A reseller's `payment_session` rows are written only under that reseller, for writing; the order is held as well, shared, where what it owes is read: in the first step of Pay, in a check and when money came. They are not
   lock targets either. Money that came takes the same two and writes as recording a payment does. No lock and no transaction is held during a call to PayMongo (PI17, ADR 0027).
+  `notification` and `notification_read` are not lock targets (PI19, ADR 0028). Telling the members is one insert after the last lock of what it tells of, and nothing locks or changes the row. Its keys take only key-share locks, on the order and the quote,
+  which `FOR NO KEY UPDATE` and `FOR SHARE` do not conflict with: it waits for no lock of an order path and holds none up, so it can close no circle, also where the order is held shared only, as when money came online. `NotificationLockTest` holds both ways.
+  A mark is one statement on the caller's own row, and the only lock of its transaction.
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
   locked only after every one of the four the workflow takes, and added targets are
   taken in this order. Add a line here in the PR that adds a target.

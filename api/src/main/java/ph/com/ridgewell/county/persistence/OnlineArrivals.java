@@ -17,6 +17,7 @@ import ph.com.ridgewell.county.domain.OnlineRules.SessionState;
 @ApplicationScoped
 public class OnlineArrivals {
   @Inject Clock clock;
+  @Inject Notices notices;
   @Inject Orders orders;
   @Inject Payments payments;
   @Inject PaymentSplits splits;
@@ -38,6 +39,7 @@ public class OnlineArrivals {
       var line =
           OnlineRules.line(arrival.amount(), receivables.of(order).due(), splits.takes(order));
       session.paymentId = payments.arrived(session, arrival, line, at);
+      notices.paidOnline(order, at);
     }
     session.channel = arrival.channel();
     session.close(SessionState.PAID, at);

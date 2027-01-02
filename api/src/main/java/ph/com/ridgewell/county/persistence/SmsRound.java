@@ -16,11 +16,14 @@ public class SmsRound {
   /** One round, and how many texts of it are not known to have gone. */
   public int run() {
     for (var due = outbox.claim(); due.isPresent(); due = outbox.claim()) {
-      var text = due.get().text();
-      var outcome =
-          semaphore.send(text.key(), text.senderName(), text.number(), text.words());
-      outbox.sent(due.get().id(), outcome.ref());
+      long id = due.get().id();
+      due.get().text().ifPresent(text -> send(id, text));
     }
     return 0;
+  }
+
+  private void send(long id, SmsOutbox.Text text) {
+    var outcome = semaphore.send(text.key(), text.senderName(), text.number(), text.words());
+    outbox.sent(id, outcome.ref());
   }
 }

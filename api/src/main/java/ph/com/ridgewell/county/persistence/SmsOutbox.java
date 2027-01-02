@@ -7,7 +7,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.ResellerStatus;
 import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.domain.SmsDue;
 import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.domain.SmsRules.Kind;
 import ph.com.ridgewell.county.domain.SmsRules.State;
@@ -30,27 +32,23 @@ public class SmsOutbox {
   /** What is to be sent, to what number, with whose key and as whom. */
   record Text(Secret key, String senderName, String number, String words) {}
 
-  /** A text whose sending has begun. */
-  record Taken(long id, Text text) {}
+  /** A text that was due, and what is to be sent of it: nothing if it is not to go any more. */
+  record Taken(long id, Optional<Text> text) {}
 
   /**
    * Takes the text that waits longest, if one is due and this is an hour in which a text goes: what
-   * was due in the day and no round saw to is as late at night as what is made then.
+   * was due in the day and no round saw to is as late at night as what is made then. It may have
+   * waited, so how things stand is asked again: it is closed with the reason if it is not to go, and
+   * else its sending has begun.
    */
   @Transactional
   Optional<Taken> claim() {
     var now = Times.now(clock);
     if (!SmsRules.open(now)) return Optional.empty();
-    return due(now)
-        .map(
-            message -> {
-              var text = text(message);
-              message.begin(now);
-              return new Taken(message.id, text);
-            });
+    return next(now).map(message -> new Taken(message.id, begun(message, now)));
   }
 
-  private static Optional<SmsMessage> due(Instant now) {
+  private static Optional<SmsMessage> next(Instant now) {
     List<?> rows =
         SmsMessage.getEntityManager()
             .createNativeQuery(DUE, SmsMessage.class)
@@ -60,20 +58,37 @@ public class SmsOutbox {
     return rows.stream().map(SmsMessage.class::cast).findFirst();
   }
 
-  private Text text(SmsMessage message) {
-    var account = connections.account(message.tenantId).orElseThrow();
-    Reseller reseller = Reseller.findById(message.resellerId);
-    return new Text(
-        account.key(),
-        account.senderName(),
-        SmsRules.number(reseller.mobile).orElseThrow(),
-        words(message));
+  private Optional<Text> begun(SmsMessage message, Instant now) {
+    var account = connections.account(message.tenantId);
+    var due = due(message, account.isPresent());
+    var against = due.whyNot(now);
+    if (against.isPresent()) {
+      message.skip(against.get());
+      return Optional.empty();
+    }
+    message.begin(now);
+    return account.map(
+        of -> new Text(of.key(), of.senderName(), due.number().orElseThrow(), due.words()));
   }
 
-  private static String words(SmsMessage message) {
+  private static SmsDue due(SmsMessage message, boolean connected) {
+    var kind = Wire.parse(Kind.class, message.kind);
+    Reseller reseller = Reseller.findById(message.resellerId);
     SalesOrder order = SalesOrder.findById(message.orderId);
-    Business business = Business.findById(message.tenantId);
-    return switch (Wire.parse(Kind.class, message.kind)) {
+    return new SmsDue(
+        kind,
+        message.at,
+        reseller.sms,
+        reseller.currentStatus() == ResellerStatus.BLOCKED,
+        connected,
+        order.currentStatus(),
+        SmsRules.number(reseller.mobile),
+        words(kind, order));
+  }
+
+  private static String words(Kind kind, SalesOrder order) {
+    Business business = Business.findById(order.tenantId);
+    return switch (kind) {
       case CONFIRMED ->
           SmsText.confirmed(business.name, order.number, order.deliveryDate, order.total);
       case CANCELLED -> SmsText.cancelled(business.name, order.number);

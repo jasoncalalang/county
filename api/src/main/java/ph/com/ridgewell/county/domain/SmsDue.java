@@ -24,8 +24,16 @@ public record SmsDue(
     Optional<String> number,
     String words) {
 
-  /** Why it is not to go, if it is not. */
+  /** Why it is not to go, if it is not; of several reasons the first here. */
   public Optional<Reason> whyNot(Instant now) {
-    throw new UnsupportedOperationException();
+    if (!SmsRules.worth(at, now)) return Optional.of(Reason.EXPIRED);
+    if (!switchedOn) return Optional.of(Reason.SWITCHED_OFF);
+    if (blocked) return Optional.of(Reason.BLOCKED);
+    if (!connected) return Optional.of(Reason.NOT_CONNECTED);
+    if (kind == Kind.CONFIRMED && order != OrderRules.Status.CONFIRMED)
+      return Optional.of(Reason.OVERTAKEN);
+    if (number.isEmpty()) return Optional.of(Reason.NO_NUMBER);
+    if (!SmsText.sendable(words)) return Optional.of(Reason.REFUSED_TEXT);
+    return Optional.empty();
   }
 }

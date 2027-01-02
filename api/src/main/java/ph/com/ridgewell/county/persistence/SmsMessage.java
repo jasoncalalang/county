@@ -33,6 +33,9 @@ public class SmsMessage extends PanacheEntityBase {
   /** One of {@link SmsRules.State}, as it is stored. */
   public String state;
 
+  /** One of {@link SmsRules.Reason}, as it is stored: null unless it was skipped. */
+  public String reason;
+
   /** When the order was confirmed or cancelled. */
   public Instant at;
 
@@ -58,6 +61,12 @@ public class SmsMessage extends PanacheEntityBase {
     message.at = at;
     message.notBefore = SmsRules.dueAt(at);
     return message;
+  }
+
+  /** It is not to go any more, for this. */
+  void skip(SmsRules.Reason why) {
+    state = SmsRules.State.SKIPPED.wire();
+    reason = why.wire();
   }
 
   void begin(Instant now) {

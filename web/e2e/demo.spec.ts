@@ -10992,6 +10992,8 @@ test("notifications: a first read that fails says so in the list's place, never 
   await page.goto("/notifications");
   const failure = page.getByRole("main").getByText("Could not load notifications, try again", { exact: true });
   await expect(failure).toBeVisible();
+  // Until the card of the email has its answer it says "Loading…", in a status of its own.
+  await expect(emailSwitch(page)).toBeVisible();
   await expect(page.getByRole("main").getByRole("status")).toHaveText("Could not load notifications, try again");
   const said = await announced(page);
   await page.clock.runFor(61_000);

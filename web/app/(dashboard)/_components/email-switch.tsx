@@ -1,6 +1,7 @@
 "use client";
 // The member's own email about notifications (plan PI19): whether it is on, to which address it goes, and its limit.
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useApi } from "@/lib/dashboard/api";
 import { emailFailure, emailSwitch, readEmailSetting, saveEmail } from "@/lib/dashboard/notification-email";
 import { useLoad } from "@/lib/dashboard/use-load";
@@ -11,6 +12,7 @@ export function EmailSwitch() {
   const api = useApi();
   const { email: address } = useShell();
   const notesId = useId();
+  const control = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const fetchSetting = useCallback(() => readEmailSetting(api.get), [api]);
@@ -20,15 +22,15 @@ export function EmailSwitch() {
     setSaving(true);
     setRefusal(null);
     const answer = await saveEmail(api, email);
-    setSaving(false);
-    if (answer.kind === "saved") {
-      replace(answer.setting);
-      // A read under way may answer with what was, and the newest read is the one that counts.
-      reload();
-      return;
-    }
-    setRefusal(answer.message);
-    if (answer.readAgain) reload();
+    flushSync(() => {
+      setSaving(false);
+      if (answer.kind === "saved") replace(answer.setting);
+      else setRefusal(answer.message);
+    });
+    // Disabled, the switch lost the focus to what is around it. It has it back, unless the member went on meanwhile.
+    if (document.activeElement?.contains(control.current)) control.current?.focus({ preventScroll: true });
+    // A read under way may answer with what was, and the newest read is the one that counts.
+    if (answer.kind === "saved" || answer.readAgain) reload();
   }
 
   const shown = setting && emailSwitch(setting, address);
@@ -38,7 +40,7 @@ export function EmailSwitch() {
         <>
           <div className={ui.switchRow}>
             <label className={ui.toggle}>
-              <input type="checkbox" role="switch" aria-describedby={notesId} checked={shown.checked} disabled={shown.disabled || saving} onChange={() => save(!shown.checked)} />
+              <input ref={control} type="checkbox" role="switch" aria-describedby={notesId} checked={shown.checked} disabled={shown.disabled || saving} onChange={() => save(!shown.checked)} />
               Email me about new notifications
             </label>
             <span aria-hidden="true" className={ui.muted}>

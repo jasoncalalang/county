@@ -534,6 +534,14 @@ button:disabled {
   align-items: center;
 }
 
+/* A link in a sentence stays on one line. In a card it is 44 px to the thumb, and no more than its line to the sentence. */
+.inSentence {
+  white-space: nowrap;
+}
+.cards .inSentence {
+  padding: 12px 0;
+}
+
 /* Tables, and cards below 900 px (UI design, section 9) */
 .table {
   width: 100%;

@@ -1,5 +1,20 @@
 /* Dashboard components (UI design, section 4). Values come from app/tokens.css. */
 
+/* The way past the links, above the screen until the keyboard comes to it. */
+.skip {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 10;
+  padding: 10px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+.skip:focus {
+  top: 8px;
+}
+
 /* App bar and navigation */
 .appBar {
   background: var(--surface);
@@ -9,13 +24,14 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 0 16px;
-  min-height: 56px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
 }
-/* county's symbol, then the business name. */
+/* county's symbol, then the business name, with Sign out at the end of the same row. */
 .identity {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -26,24 +42,41 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Its words end where the content does. */
+.appBar .signOut {
+  margin-right: -8px;
+}
+/* The links have the second row: the day's work first, then what runs the business, smaller and apart. */
 .nav {
+  flex: 1 1 100%;
+  min-width: 0;
   display: flex;
-  gap: 4px;
-  flex: 1;
+  margin: 0 -10px;
+}
+.navGroup {
+  display: flex;
+}
+.navGroup + .navGroup {
+  margin-left: auto;
+  font-size: 14px;
 }
 .navLink {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 56px;
+  min-height: 44px;
   padding: 0 10px;
-  color: var(--ink);
+  color: var(--ink-muted);
   text-decoration: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   white-space: nowrap;
 }
+.navLink:hover {
+  color: var(--ink);
+  border-bottom-color: var(--border);
+}
 .navLink[aria-current="page"] {
-  color: var(--accent);
+  color: var(--ink);
   border-bottom-color: var(--accent);
   font-weight: 600;
 }
@@ -57,39 +90,18 @@
   padding: 0 6px;
 }
 @media (max-width: 899px) {
-  .appBarInner {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .identity {
-    flex: 1;
-    min-width: 0;
-  }
   .nav {
-    order: 3;
-    flex-basis: 100%;
     overflow-x: auto;
     margin: 0 -16px;
     padding: 0 6px;
     border-top: 1px solid var(--border);
   }
-  .navLink {
-    min-height: 44px;
-  }
 }
-/* From 900 px the name and the links share one row while they fit. When they do not, the links go
-   under the name and wrap there, so the name never shrinks away and no link leaves the screen. */
 @media (min-width: 900px) {
   .appBarInner {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .identity {
-    flex-shrink: 0;
-    max-width: 100%;
+    padding: 0 24px;
   }
   .nav {
-    flex: 1 1 auto;
     flex-wrap: wrap;
   }
 }
@@ -99,6 +111,10 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 16px 16px 48px;
+}
+/* Skip to content brings the focus here: what it says is where the next Tab goes, not that this can be pressed. */
+.main:focus {
+  outline: none;
 }
 @media (min-width: 900px) {
   .main {
@@ -160,7 +176,7 @@
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 12px;
 }
@@ -175,11 +191,9 @@
   color: var(--ink-muted);
 }
 .label {
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -204,7 +218,6 @@
   font: inherit;
   font-weight: 600;
   border-radius: var(--radius-control);
-  cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -216,17 +229,30 @@
   background: var(--accent);
   border: 1px solid var(--accent);
 }
-.primary:hover,
-.primary:active {
+/* A control that is disabled does not answer the pointer. :where keeps the weight these rules had. */
+.primary:is(:hover, :active):where(:not(:disabled)) {
   background: var(--accent-strong);
 }
 .secondary {
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
 }
+.secondary:hover:where(:not(:disabled)),
+.arrow:hover,
+.chip:hover,
+.day:hover {
+  border-color: var(--ink);
+}
+.secondary:active:where(:not(:disabled)),
+.arrow:active,
+.chip:active,
+.day:active {
+  background: var(--surface-page);
+}
+/* Green is the one main action of a form or a screen. What else can be done is ink, underlined as a link is. */
 .textButton {
-  color: var(--accent);
+  color: var(--ink);
   background: none;
   border: 0;
   padding: 0 8px;
@@ -236,6 +262,24 @@
   background: none;
   border: 0;
   padding: 0 8px;
+}
+.textButton,
+.dangerButton {
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 4px;
+}
+.textButton:is(:hover, :active):where(:not(:disabled)),
+.dangerButton:is(:hover, :active):where(:not(:disabled)),
+.nameButton:is(:hover, :active),
+.cellButton:is(:hover, :active):where(:not(:disabled)) {
+  text-decoration: underline;
+  text-decoration-color: currentcolor;
+}
+.textButton:active:where(:not(:disabled)),
+.dangerButton:active:where(:not(:disabled)),
+.nameButton:active {
+  text-decoration-thickness: 2px;
 }
 /* A name that opens what it names; one without a space breaks. */
 .nameButton {
@@ -247,12 +291,11 @@
   padding: 8px 0;
   min-height: 44px;
   text-align: left;
-  cursor: pointer;
   overflow-wrap: anywhere;
 }
 button:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: not-allowed;
 }
 .wide {
   width: 100%;
@@ -321,7 +364,7 @@ button:disabled {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 12px;
 }
@@ -357,14 +400,14 @@ button:disabled {
   gap: 6px;
   min-height: 44px;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
 }
 .prefix {
   display: flex;
   align-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   padding-left: 12px;
@@ -388,9 +431,8 @@ button:disabled {
   font: inherit;
   font-size: 20px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
-  cursor: pointer;
   color: var(--ink);
 }
 .dateLabel {
@@ -401,7 +443,7 @@ button:disabled {
 .dateInput {
   min-height: 44px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 8px;
   background: var(--surface);
@@ -431,15 +473,14 @@ button:disabled {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 22px;
-  cursor: pointer;
   white-space: nowrap;
 }
 .chip[aria-pressed="true"] {
   color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .summary {
   margin: 0 0 12px;
@@ -451,8 +492,6 @@ button:disabled {
   font-size: 13px;
   line-height: 16px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   padding: 4px 8px;
   border-radius: var(--radius-control);
   white-space: nowrap;
@@ -502,11 +541,9 @@ button:disabled {
   text-align: left;
   padding: 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 .table td {
@@ -517,8 +554,6 @@ button:disabled {
 .table tbody th {
   font-size: inherit;
   line-height: inherit;
-  text-transform: none;
-  letter-spacing: normal;
   color: var(--ink);
 }
 .table tbody:last-of-type tr:last-child td {
@@ -592,7 +627,7 @@ button:disabled {
 .inlineEdit select {
   min-height: 44px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 0 8px;
   max-width: 220px;
@@ -602,7 +637,6 @@ button:disabled {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  cursor: pointer;
 }
 .toggle input {
   appearance: none;
@@ -610,9 +644,8 @@ button:disabled {
   width: 40px;
   height: 24px;
   border-radius: 12px;
-  background: var(--border);
+  background: var(--border-control);
   position: relative;
-  cursor: pointer;
   margin: 0;
 }
 .toggle input::after {
@@ -706,6 +739,21 @@ button:disabled {
   background: var(--surface-page);
 }
 
+/* The strip of tape from county's parcel, over the top edge of a card that is an order on its way out. */
+.parcel {
+  position: relative;
+}
+.parcel::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 16px;
+  width: 32px;
+  height: 8px;
+  border-radius: 0 0 4px 4px;
+  background: var(--tape);
+}
+
 /* Order detail */
 .detail {
   display: grid;
@@ -738,10 +786,8 @@ button:disabled {
   margin: 0;
 }
 .facts dt {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 .facts dd {
@@ -887,7 +933,7 @@ button:disabled {
   font: inherit;
   text-align: right;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
@@ -1003,7 +1049,7 @@ button:disabled {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   padding: 8px 12px;
 }

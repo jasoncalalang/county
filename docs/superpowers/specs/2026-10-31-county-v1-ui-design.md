@@ -46,9 +46,11 @@ reliably honour dark mode, and one theme keeps the dashboard small.
 | `ink-muted` | `#57534E` | Secondary text, timestamps, hints |
 | `surface` | `#FFFFFF` | Cards, table rows, inputs |
 | `surface-page` | `#F5F2EE` | Page background |
-| `border` | `#D6D0C8` | Hairlines, input borders |
-| `accent` | `#176B3A` | Primary buttons, links, focus ring, active nav |
+| `border` | `#D6D0C8` | Hairlines only: cards, rows, quoted notes |
+| `border-control` | `#857C72` | The edge of every control: inputs, selects, buttons, chips, arrows, the switch that is off |
+| `accent` | `#176B3A` | The main button, links, the line under the current page, the focus ring, a checked box and the switch that is on |
 | `accent-strong` | `#125530` | Primary button hover and press |
+| `tape` | `#D98E04` | The parcel's tape, below, and nothing else |
 | `danger` | `#B42318` | Cancel and block as text buttons; field errors |
 | `status-placed` | `#7C4A03` on `#FEF3C7` | Placed badge |
 | `status-confirmed` | `#1E3A8A` on `#DBEAFE` | Confirmed badge |
@@ -57,6 +59,15 @@ reliably honour dark mode, and one theme keeps the dashboard small.
 
 Every text and ground pair above is at least 4.5:1. Badges always carry
 their word, so a reader who cannot tell amber from blue is not lost.
+
+- `border-control` is 4.10:1 on `surface` and 3.67:1 on `surface-page`. A
+  control is found by its edge, so it needs the 3:1 of WCAG 1.4.11, which
+  `border` (1.53 and 1.37) does not give.
+- There is one green, and it is for the one main action of a form or a screen, for
+  links, and for what is current or on. When every action was green, none was
+  the main one. What else can be done is `ink`, underlined as a link is.
+- `tape` is decoration. It tells the reader nothing, so it has no ratio to
+  meet, and no text is set in it or on it.
 
 ### Type
 
@@ -70,9 +81,12 @@ System font stack, no web fonts anywhere:
 | `body` | 16 / 24 | 400 | Everything else; the minimum on the order page |
 | `body-strong` | 16 / 24 | 600 | Reseller names, totals |
 | `small` | 14 / 20 | 400 | Table secondary cells, hints, "Updated 12 s ago" |
-| `label` | 13 / 16 | 600, uppercase, 0.04em | Table headers, form labels, badges |
+| `label` | 14 / 20 | 600, sentence case | Table headers, form labels, the terms of a card of facts |
+| `badge` | 13 / 16 | 600, sentence case | Status badges |
 
-Money and quantities use `font-variant-numeric: tabular-nums`.
+Labels are not in capitals: words in capitals are slower to read, and these
+name what has to be filled in. Money and quantities use
+`font-variant-numeric: tabular-nums`.
 
 ### Space, shape, size
 
@@ -92,25 +106,37 @@ typographic: `‹ ›` on the date picker, `×` on dismiss, `←` on back links.
 The one exception is county's own mark: the logo on the sign-in page, and
 its symbol in the app bar and as the icon of the browser tab.
 
+### The parcel's tape
+
+A strip of `tape`, 32 by 8 px, lies over the top edge of a card that is an
+order or its delivery: the delivery banner and the order's card on the
+reseller's pages, and the card of facts of an order on the dashboard. It is
+the tape of the parcel in the logo. It is the only motif, and it is on no
+other card, a quote's included, because a mark on everything would mark
+nothing: a quote is not an order yet. CSS draws it, so it needs no script and
+no image.
+
 ## 4. Dashboard components
 
 | Component | Shape | Notes |
 |---|---|---|
-| App bar | The county symbol, 24 px, then the business name, on the left, navigation in the middle, Sign out on the right. 56 px tall. | Below 900 px the navigation becomes a horizontally scrolling row under the bar. |
-| Navigation | Orders, Production run, Resellers, Products, Settings | Active item in `accent` with a 2 px underline. |
+| App bar | Two rows. First the county symbol, 24 px, then the business name on the left, and Sign out on the right. Then the navigation. | Eleven links do not fit beside a name, and this way the name and Sign out keep their place at every width. |
+| Navigation | Orders, Quotes, Delivery reports, Production run, Resellers, Products, Stock; then, apart at the end and 14 px, Settings, Staff, Audit log, Reports | The day's work first, what runs the business after it. Staff get the first group only. Links are `ink-muted`, 44 px tall; the current one is `ink`, 600, over a line of 3 px in `accent`. |
 | Page header | `title`, then the page's control row | Control row holds the date picker or the Add button. |
 | Date picker | `‹` Wed, 5 Nov 2026 `›` plus a native date input | Arrows step to the previous or next configured delivery day. |
-| Status chips | All 3 · Placed 1 · Confirmed 2 · Delivered 0 · Cancelled 0 | Single select. Counts come from the loaded list. |
+| Status chips | All 3 · Placed 1 · Confirmed 2 · Delivered 0 · Cancelled 0 | Single select. Counts come from the loaded list. The pressed chip is white on `ink`: it is a filter, not the main action. |
 | Summary line | "3 orders · ₱5,280.00 · 1 needs confirmation" | `small`, `ink-muted`; the warning part in `status-placed` text. |
 | Table | Header row in `label`; rows 56 px; numbers right-aligned | Becomes a card list below 900 px (section 9). |
 | Status badge | Word in a pill, colours above | Paid shows as a second badge, "Paid" in delivered colours or "Unpaid" in cancelled colours. |
-| Buttons | Primary: white on `accent`. Secondary: `ink` on `surface` with `border`. Text: `accent` or `danger`, no border. | All 44 px tall, 16 px side padding, `body-strong`. |
-| Row actions | Right-aligned; the main action is a secondary button, cancel is a danger text button | Placed: Confirm, Cancel. Confirmed: Deliver, Cancel. Delivered unpaid: Mark paid. |
+| Buttons | Primary: white on `accent`. Secondary: `ink` on `surface` with `border-control`. Text: `ink` or `danger`, no border, underlined in `border-control`. | All 44 px tall, `body-strong`; 16 px side padding, 8 px for a text button. |
+| Hover and pressed | Primary: `accent-strong`. Secondary, chips, arrows and days: the edge turns `ink`, and the ground `surface-page` while pressed. Text buttons: the line takes the text's colour, 2 px thick while pressed. Navigation: `ink` over a line in `border`. | A name, unit or price that is edited in place is underlined. A switch has only its cursor. What is disabled does not answer. |
+| Cursor | A pointer on every button, select, checkbox with its label and file input; a text cursor on what is edited in place; `not-allowed` on what is disabled | A disabled button is not busy, so it shows no progress. |
+| Row actions | Right-aligned; the main action is a secondary button, cancel is a danger text button, and other actions are `ink` text buttons | Placed: Confirm, Cancel. Confirmed: Deliver, Cancel. Delivered unpaid: Mark paid. |
 | Dialog | Centred card, 400 px, title, one line of body, buttons right | Deliver: "Was order #3 paid?" with No and Yes. Cancel: "Cancel order #3?" with Keep and Cancel order. |
 | Toast | Bottom centre, `ink` on `surface`, 4 s | "Order #3 confirmed", "This order is now confirmed". |
-| Form field | Label above, input 44 px, hint or error below in `small` | Error text in `danger`, input border in `danger`. |
+| Form field | `label` above, input 44 px with a `border-control` edge, hint or error below in `small` | Error text in `danger`, input border in `danger`. |
 | Link reveal | Monospace link in a bordered box with Copy link and Copy message | Shown after adding a reseller and from the row's Link action. |
-| Toggle | Active or Inactive as a switch with the word beside it | Products and nothing else. |
+| Toggle | Active or Inactive as a switch with the word beside it; `accent` when on, `border-control` when off | Products and nothing else. |
 | Empty state | Centred `heading`, one `body` line, one primary button | Text per screen in section 6. |
 | Freshness line | "Updated 12 seconds ago" under a polled list | Turns to "Could not refresh, retrying" in `danger` after two failed polls. |
 
@@ -122,15 +148,15 @@ It shares the colour and type tokens and nothing else.
 | Component | Shape |
 |---|---|
 | Header | Business name in `heading`; "Ordering as Aling Rosa" in `small` |
-| Delivery banner | Bordered box: "Delivery on Thu, 6 Nov" in `body-strong`; the cut-off line in `small` |
-| Product row | Name and unit on the left, price below in `small`; quantity input 64 px wide, 44 px tall, right. Rows separated by hairlines. |
+| Delivery banner | Bordered box: "Delivery on Thu, 6 Nov" in `body-strong`; the cut-off line in `small`; the parcel's tape over its edge |
+| Product row | Name and unit on the left, price below in `small`; quantity input 64 px wide, 44 px tall, right, with a `border-control` edge. Rows separated by hairlines. |
 | Quantity input | `<input type="number" inputmode="numeric" min="0" max="9999">`, value 0 by default |
-| Note | `<textarea>` with a 500 character limit, label "Note for your supplier (optional)" |
+| Note | `<textarea>` with a 500 character limit, label "Note for your supplier (optional)" in `label` |
 | Submit | Full-width primary button, "Place order", sticky to the bottom of the viewport when the script loads, static otherwise |
 | Running total | A line above the button, "Total ₱2,800.00", filled by the optional script; absent without it |
 | Recent orders | List rows: "#4 · Wed, 5 Nov · ₱2,160.00" with a badge; a Cancel text button on placed orders inside its own `<form>` |
 | Error block | Above the form, `danger` text, one line per error, each a link to the row |
-| Confirmation | Card with "Order #6 placed" in `title`, delivery date, line table, total, note, and a "Back to price list" link |
+| Confirmation | Card with "Order #6 placed" in `title`, delivery date, line table, total, note, and a "Back to price list" link; the parcel's tape over its edge. An order that can be paid online has its button there, and the hint under it starts 8 px below, so that it does not touch the button. |
 | Inactive | Centred `heading` and one line of `body`; nothing else on the page |
 
 ## 6. Dashboard screens
@@ -152,14 +178,15 @@ business**. Validation per the functional spec, inline.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ Nena's Longganisa    Orders  Production run  Resellers  Products  Settings  │
+│ Nena's Longganisa                                                  Sign out │
+│ Orders  Quotes  Delivery reports  Production run  …     Settings  Staff  …  │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ Orders                                                                      │
 │ Delivery date   ‹  Wed, 5 Nov 2026  ›   [date]                              │
 │ (All 3) (Placed 1) (Confirmed 2) (Delivered 0) (Cancelled 0)                │
 │ 3 orders · ₱5,280.00 · 1 needs confirmation                                 │
 │ ┌────┬────────────┬──────────┬────────────────────────────┬──────────┬───────────┬──────┬──────────────────┐
-│ │ #  │ RESELLER   │ PLACED   │ ITEMS                      │    TOTAL │ STATUS    │ PAID │                  │
+│ │ #  │ Reseller   │ Placed   │ Items                      │    Total │ Status    │ Paid │                  │
 │ ├────┼────────────┼──────────┼────────────────────────────┼──────────┼───────────┼──────┼──────────────────┤
 │ │ #3 │ Mang Ben   │ 9:12 AM  │ 20 pack Recado             │ ₱2,200.00│ Placed    │      │ Confirm   Cancel │
 │ │ #4 │ Aling Rosa │ 8:51 AM  │ 10 pack Hamonado, 3 kg Toc…│ ₱2,160.00│ Confirmed │      │ Deliver   Cancel │
@@ -335,7 +362,7 @@ supplier." in `body`, centred, HTTP 404. No business name, no other link.
 
 | State | Dashboard | Order page |
 |---|---|---|
-| Loading | Table shows three grey placeholder rows for the first load only; later polls swap rows silently | Server-rendered, no loading state |
+| Loading | Table shows three grey placeholder rows for the first load only, which a screen reader hears as "Loading"; later polls swap rows silently | Server-rendered, no loading state |
 | Empty | Per-screen text in section 6 | "No products available yet. Please contact your supplier." in place of the form |
 | Field error | `danger` text under the field, border `danger`, focus moves to the first error | Error block above the form, rows marked |
 | Request error | Toast "Could not save, try again" in `danger`; the control re-enables | Full page with the error block |
@@ -352,6 +379,11 @@ supplier." in `body`, centred, HTTP 404. No business name, no other link.
   actions right. 44 px buttons, full width when two actions do not fit.
 - Reseller and product cards follow the same shape: name and the key
   number on the first line, secondary text second, actions third.
+- The app bar has its two rows at every width. At 1280 px the links fit one
+  row; from 900 px, where they do not, they wrap and none leaves the screen.
+  Below 900 px the links are one row that scrolls sideways, and
+  the link of the open page is brought into view, or a phone would not show
+  where one is.
 - The date picker keeps its arrows at every width; chips scroll
   horizontally when they do not fit.
 - Dialogs fill the width below 480 px with 16 px margins.
@@ -362,6 +394,16 @@ supplier." in `body`, centred, HTTP 404. No business name, no other link.
 ## 10. Accessibility
 
 - Every control is reachable by keyboard; focus ring as in section 3.
+- "Skip to content" comes before the app bar of the dashboard and is seen
+  when it is focused: eleven links are too many to pass on every page.
+- Every dashboard page has the title of its section, "Orders, county", so
+  that tabs and the browser's history tell them apart. It does not have the
+  business: the server that gives the title does not know it, and Next.js puts
+  its own title back over one that the browser sets.
+- The first load says "Loading" in hidden text, and its grey rows are hidden
+  from a screen reader.
+- The edge of every control is 3:1 or more against what is behind it, and the
+  cursor says what can be pressed (section 4).
 - Every input has a `<label>`; tables have `<th scope="col">`; badges are
   text, so screen readers read the status.
 - Toasts use `role="status"`; the dialog traps focus and closes on Escape.

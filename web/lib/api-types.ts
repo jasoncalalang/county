@@ -1384,3 +1384,20 @@ export interface NotificationSettingView {
   /** False when the server sends no email: it can only be turned off. */
   emailAvailable: boolean;
 }
+
+/** The business's Semaphore account, which texts to resellers go from: absent from an API release before texts. */
+export interface SmsView {
+  /** False when the server cannot keep a key: nothing can be connected. */
+  available: boolean;
+  /** Also false for an account whose stored key was lost. */
+  connected: boolean;
+  /** Null for the account's own sender name, and when not connected. */
+  senderName: string | null;
+  connectedAt: string | null;
+}
+
+export interface SmsInput {
+  apiKey: string;
+  /** Left out for the account's own. */
+  senderName?: string;
+}

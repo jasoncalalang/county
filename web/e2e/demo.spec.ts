@@ -11369,3 +11369,221 @@ test("notifications: in front of an API of before them the link has no number, a
   expect(await said(), "what was announced").toEqual([]);
   expect(errors).toEqual([]);
 });
+
+// Texts to resellers (plan PI19, E). The fake API takes a Semaphore key for its form, and no key stands here: it is made for the run.
+const SMS_KEY = randomUUID().replaceAll("-", "");
+const SMS_SETTINGS = /\/api\/settings\/sms$/;
+const NO_ACCOUNT = "No Semaphore account is connected, so no texts go out. If you connected one before, connect it again.";
+
+/** What the server and Semaphore are to the fake API from now on. */
+async function sms(request: APIRequestContext, data: { available?: boolean; down?: boolean; refuse?: boolean }) {
+  expect((await request.post(`${API}/__sms`, { data })).status()).toBe(204);
+}
+async function connectTexts(request: APIRequestContext, senderName?: string) {
+  expect((await request.put(`${API}/settings/sms`, { headers: OWNER, data: { apiKey: SMS_KEY, senderName } })).status()).toBe(200);
+}
+
+/** "Text messages" on Settings. */
+function textsSection(page: Page) {
+  const section = page.getByRole("region", { name: "Text messages", exact: true });
+  const button = (name: string) => section.getByRole("button", { name, exact: true });
+  return {
+    section,
+    status: section.getByRole("status"),
+    key: section.getByLabel("Semaphore API key", { exact: true }),
+    sender: section.getByLabel("Sender name (optional)", { exact: true }),
+    connect: button("Connect"),
+    replace: button("Replace key"),
+    disconnect: button("Disconnect"),
+  };
+}
+
+/** Where a typed key goes from now on, and a check that it is nowhere but in the body of these requests (T34). */
+function keyKept(page: Page) {
+  const sent: string[] = [];
+  const said: string[] = [];
+  page.on("request", (r) => {
+    said.push(r.url());
+    if (r.postData()?.includes(SMS_KEY)) sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+  page.on("console", (message) => said.push(message.text()));
+  return async (requests: string[]) => {
+    const held = await page.evaluate(() => [
+      document.documentElement.outerHTML,
+      JSON.stringify({ ...localStorage, ...sessionStorage, ...history.state }),
+      ...[...document.querySelectorAll("input, textarea")].map((each) => (each as HTMLInputElement).value),
+    ]);
+    expect([...held, ...said, page.url(), await page.title()].filter((each) => each.includes(SMS_KEY)), "where the key is").toEqual([]);
+    expect(sent, "what sent the key").toEqual(requests);
+  };
+}
+
+// E-E1: what it does and who pays is read before the key is typed, and the key is gone with the answer, whatever it is.
+for (const width of [1280, PHONE]) {
+  test(`texts: the owner reads who pays, is refused two keys, and connects an account, at ${width} px`, async ({ browser, baseURL, request }) => {
+    await freshBusiness(request, CALENDAR_SEED);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    const expectKept = keyKept(page);
+    await page.goto("/settings");
+    const { section, status, key, sender, connect, replace, disconnect } = textsSection(page);
+    await expect(status).toHaveText(NO_ACCOUNT);
+    for (const note of [
+      "A reseller with texts on gets a text when you confirm or cancel their order. Nothing else is texted, and a text never has a link.",
+      "Texts go from your business's own Semaphore account, and Semaphore charges that account for each one.",
+      "Texts go out between 7:00 AM and 9:00 PM. One made later waits until morning. A reseller gets at most 6 a day.",
+      "The API key can spend your Semaphore credits. county keeps it sealed and never shows it again.",
+      "county cannot check your credits or your sender name. If either is wrong, texts show as failed or not known.",
+      "Turn texts on for each reseller on the Resellers page.",
+    ]) {
+      await expect(section.getByText(note, { exact: true })).toBeVisible();
+    }
+    await expect(section.getByRole("link", { name: "Resellers", exact: true })).toHaveAttribute("href", "/resellers");
+    await expect(key).toHaveAttribute("type", "password");
+    await expect(key).toHaveAttribute("autocomplete", "new-password");
+    await expect(key).toHaveAttribute("spellcheck", "false");
+    await expect(sender).toHaveAttribute("autocomplete", "off");
+    await expect(sender).toHaveAttribute("maxlength", "11");
+    await expect(sender).toHaveAccessibleDescription("Up to 11 letters and digits. Leave it empty to use the account's own.");
+    await expect(disconnect).toHaveCount(0);
+    await expectFits(page, "Settings with no account for texts");
+    await shot(page, `texts-none-${width}`);
+
+    // By its form, before anything is sent.
+    await key.fill("not a key");
+    await sender.fill("rosas.ph");
+    await connect.click();
+    await expect(key).toHaveAccessibleDescription("Enter the API key as Semaphore shows it: letters and digits");
+    await expect(key).toHaveAttribute("aria-invalid", "true");
+    await expect(key, "the first field that is wrong").toBeFocused();
+    await expect(sender).toHaveAccessibleDescription(/Enter a sender name registered with Semaphore: up to 11 letters and digits$/);
+    await expectFits(page, "Settings with two fields that are wrong");
+    await expectKept([]);
+
+    const PUT = "PUT /api/settings/sms";
+    await sms(request, { refuse: true });
+    await key.fill(SMS_KEY);
+    await sender.fill(" ROSAS ");
+    await connect.click();
+    await expect(key).toHaveAccessibleDescription("Semaphore did not accept this key");
+    await expect(key).toHaveValue("");
+    await expect(key).toBeFocused();
+    await expect(sender).toHaveAttribute("aria-invalid", "false");
+    await expect(sender).toHaveValue(" ROSAS ");
+    await expectKept([PUT]);
+
+    await sms(request, { refuse: false, down: true });
+    await key.fill(SMS_KEY);
+    await connect.click();
+    await expect(section.getByRole("alert")).toHaveText("Semaphore could not confirm this key. Nothing was changed. Try again.");
+    await expect(key).toHaveValue("");
+    await expect(key).toHaveAttribute("aria-invalid", "false");
+    await expect(status).toHaveText(NO_ACCOUNT);
+    await expectKept([PUT, PUT]);
+
+    // Held, it is one request for two presses, and the key is not taken a second time.
+    await sms(request, { down: false });
+    const release = await holdAnswer(page, "PUT", SMS_SETTINGS);
+    await key.fill(SMS_KEY);
+    await connect.press("Enter");
+    await expect(connect).toBeDisabled();
+    await connect.click({ force: true });
+    await key.press("Enter");
+    release();
+    await expect(status).toHaveText(/^Connected since \w{3}, \d+ \w+ \d{4}\. Texts show as from ROSAS\.$/);
+    await expect(replace).toBeEnabled();
+    await expect(connect).toHaveCount(0);
+    await expect(key).toHaveValue("");
+    await expect(sender).toHaveValue("ROSAS");
+    await expect(sender).toHaveAccessibleDescription("Up to 11 letters and digits. Leave it empty to use the account's own. To change the sender name, enter the API key again.");
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    await expectKept([PUT, PUT, PUT]);
+    await expectFits(page, "Settings with an account for texts");
+    if (width === PHONE) {
+      const whole = PHONE - 32;
+      for (const [what, control] of Object.entries({ "the key": key, "the sender name": sender, "Replace key": replace })) expect((await boxOf(control)).width, what).toBe(whole);
+    }
+    await shot(page, `texts-connected-${width}`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("texts: the owner replaces the key and goes back to the account's own name, and disconnects behind a dialog", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await connectTexts(request, "ROSAS");
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/settings");
+  const { section, status, key, sender, connect, replace, disconnect } = textsSection(page);
+  await expect(sender).toHaveValue("ROSAS");
+  await sender.fill("");
+  await replace.click();
+  await expect(key, "a name alone is not enough").toHaveAccessibleDescription("Enter the API key as Semaphore shows it: letters and digits");
+  await key.fill(SMS_KEY);
+  await key.press("Enter");
+  await expect(status).toHaveText(/Texts show as from the account's own sender name\.$/);
+  await expect(sender).toHaveValue("");
+
+  await disconnect.click();
+  const dialog = page.getByRole("dialog", { name: "Disconnect text messages?", exact: true });
+  await expect(dialog).toContainText("No more texts go out, and the ones waiting are dropped. county erases the key. Each reseller keeps their setting, so texts start again when you connect an account.");
+  await expectDialogFits(page, dialog, "Disconnect text messages");
+  await shot(page, "texts-disconnect-390");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(disconnect).toBeFocused();
+  await expect(status).toHaveText(/^Connected since/);
+
+  const gone = (route: { abort: () => Promise<void> }) => route.abort();
+  await page.route(SMS_SETTINGS, gone);
+  await disconnect.click();
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  await page.unroute(SMS_SETTINGS, gone);
+
+  const release = await holdAnswer(page, "DELETE", SMS_SETTINGS);
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Disconnect", exact: true })).toBeDisabled();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(status).toHaveText(NO_ACCOUNT);
+  await expect(disconnect).toHaveCount(0);
+  await expect(connect).toBeEnabled();
+  await expect(section.getByRole("heading", { name: "Text messages" }), "the button that asked is gone").toBeFocused();
+});
+
+test("texts: a key that was typed, and what was said of one, are gone when the page is left", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, key, connect } = textsSection(page);
+  await expect(key).toBeVisible();
+  await sms(request, { refuse: true });
+  await key.fill(SMS_KEY);
+  await connect.click();
+  await expect(section).toContainText("Semaphore did not accept this key");
+  await key.fill(SMS_KEY);
+  await toProducts(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue("");
+  await expect(section).not.toContainText("Semaphore did not accept this key");
+});
+
+test("texts: where the server keeps no key, or the account cannot be read, the section says so and has no form", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await sms(request, { available: false });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, status, key } = textsSection(page);
+  await expect(status).toHaveText("Text messages are not set up on this server, so no account can be connected.");
+  await expect(key).toHaveCount(0);
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await expect(section).not.toContainText("Semaphore charges");
+  await shot(page, "texts-unavailable");
+
+  await page.route(SMS_SETTINGS, (route) => route.abort());
+  await page.reload();
+  await expect(status).toHaveText("Could not load text messages, try again");
+  await expect(key).toHaveCount(0);
+});

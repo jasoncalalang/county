@@ -1,0 +1,57 @@
+// Texts to resellers (plan PI19) of the in-memory API in fake-api.mjs: the business's Semaphore account. Nothing here
+// calls Semaphore: a key is taken for its form, and a test can have Semaphore refuse one or be down.
+
+const API_KEY = /^[A-Za-z0-9]{8,100}$/;
+const SENDER_NAME = /^[A-Za-z0-9]{1,11}$/;
+
+/** What a business has of it: no account yet, on a server that can keep a key, with Semaphore up and taking any key. */
+export const noSms = () => ({ available: true, connection: null, down: false, refuse: false });
+
+/** Texts over the fake's records: a business has them in `sms`. */
+export function fakeSms(db, { send, problem, field, body, now, audit }) {
+  const sms = () => db().sms;
+  /** Whether texts can go: not while the stored key cannot be read. */
+  const connected = () => sms().available && sms().connection !== null;
+  const account = () => ({
+    available: sms().available,
+    connected: connected(),
+    senderName: connected() ? sms().connection.senderName : null,
+    connectedAt: connected() ? sms().connection.connectedAt : null,
+  });
+  const audited = (action, from, to) => audit({ action, changes: from === to ? [] : [{ field: "sms_sender_name", from, to }] });
+
+  function connect(res, { apiKey, senderName = null }) {
+    if (typeof apiKey !== "string") return field(res, "apiKey", "Enter the API key");
+    if (!API_KEY.test(apiKey)) return field(res, "apiKey", "Enter the API key as Semaphore shows it: letters and digits");
+    if (senderName !== null && !SENDER_NAME.test(senderName)) return field(res, "senderName", "Enter a sender name registered with Semaphore: up to 11 letters and digits");
+    if (!sms().available) return problem(res, 503, "Text messages are not set up on this server");
+    if (sms().down) return problem(res, 503, "Semaphore could not confirm this key. Nothing was changed. Try again.");
+    if (sms().refuse) return field(res, "apiKey", "Semaphore did not accept this key");
+    const before = sms().connection?.senderName ?? null;
+    sms().connection = { senderName, connectedAt: now() };
+    audited("sms_connected", before, senderName);
+    return send(res, 200, account());
+  }
+  function disconnect(res) {
+    const before = sms().connection;
+    sms().connection = null;
+    if (before) audited("sms_disconnected", before.senderName, null);
+    return send(res, 200, account());
+  }
+
+  const SETTINGS = "/settings/sms";
+  return {
+    owns: (path) => path === SETTINGS,
+    async answer(req, res) {
+      // An API of before texts has no such path.
+      if (db().legacy) return problem(res, 404, "Not found");
+      if (req.method === "PUT") return connect(res, (await body(req)) ?? {});
+      return req.method === "DELETE" ? disconnect(res) : send(res, 200, account());
+    },
+    /** Test hook: what the server and Semaphore are from now on, until the next reset. */
+    async change(req, res) {
+      Object.assign(sms(), await body(req));
+      return send(res, 204);
+    },
+  };
+}

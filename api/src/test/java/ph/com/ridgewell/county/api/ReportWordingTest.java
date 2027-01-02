@@ -99,6 +99,7 @@ class ReportWordingTest {
           "api/NotificationInputs.java",
           "api/NotificationViews.java",
           "api/OwnerNotificationResource.java",
+          "domain/SmsDue.java",
           "domain/SmsRecords.java",
           "domain/SmsRules.java",
           "domain/SmsText.java",

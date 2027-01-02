@@ -13,7 +13,10 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -172,5 +175,97 @@ class SmsRoundApiTest {
     clock.pin(TestClock.manila("2027-01-01T07:00:00"));
     assertEquals(0, round.run());
     assertEquals(List.of(CONFIRMED), words());
+  }
+
+  /** Changes one thing of a business that texts Rosa, once the text waits. */
+  private interface Meanwhile {
+    void happens(Connection c, PaymentShop s) throws SQLException;
+  }
+
+  private static Meanwhile sql(String statement) {
+    return (c, s) -> assertEquals(1, TestSql.execute(c, statement, s.tenant()), statement);
+  }
+
+  private static Meanwhile rosa(String set) {
+    return sql("UPDATE reseller SET " + set + " WHERE tenant_id = ? AND name = 'Rosa'");
+  }
+
+  /** What is not sent any more, by what happened since it was made and the reason that is kept. */
+  private static Map<String, Meanwhile> reasons() {
+    Map<String, Meanwhile> reasons = new LinkedHashMap<>();
+    reasons.put("switched_off", rosa("sms = false"));
+    reasons.put("blocked", rosa("status = 'blocked'"));
+    reasons.put(
+        "not_connected",
+        sql("UPDATE sms_connection SET key_sealed = NULL, ended_at = now() WHERE tenant_id = ?"));
+    reasons.put(
+        "overtaken",
+        (c, s) ->
+            TestSql.execute(
+                c,
+                "UPDATE sales_order SET status = 'cancelled' WHERE id = ?",
+                s.rosa().placed()));
+    reasons.put("no_number", rosa("mobile = '+63281234567'"));
+    return reasons;
+  }
+
+  // C-O3, T21
+  @Test
+  void aTextIsNotSentForWhatHappenedMeanwhileAndTheReasonIsKept() throws SQLException {
+    for (var reason : reasons().entrySet()) {
+      var s = waiting(AT);
+      try (Connection c = source.getConnection()) {
+        reason.getValue().happens(c, s);
+      }
+      assertEquals(0, round.run());
+      assertEquals(List.of(), sent(), reason.getKey());
+      var text = stored(s).getFirst();
+      assertEquals("skipped", text.get("state"));
+      assertEquals(reason.getKey(), text.get("reason"));
+    }
+  }
+
+  // C-O3: an account whose key was lost is none that texts can be sent with.
+  @Test
+  void aTextIsNotSentWithAKeyThatDoesNotOpen() throws SQLException {
+    var s = waiting(AT);
+    try (Connection c = source.getConnection()) {
+      sql("UPDATE sms_connection SET key_sealed = 'v1.none.none' WHERE tenant_id = ?")
+          .happens(c, s);
+    }
+    assertEquals(0, round.run());
+    assertEquals(List.of(), sent());
+    assertEquals("not_connected", stored(s).getFirst().get("reason"));
+  }
+
+  // C-O3, T26: after a day without rounds nobody is told of yesterday.
+  @Test
+  void aTextOfMoreThanEighteenHoursAgoIsNotSent() throws SQLException {
+    var s = texting();
+    confirmed(s, AT.minus(Duration.ofHours(18)).minusSeconds(1));
+    assertEquals(0, round.run());
+    assertEquals(List.of(), sent());
+    assertEquals("expired", stored(s).getFirst().get("reason"));
+
+    confirmed(s, AT.minus(Duration.ofHours(18)));
+    assertEquals(0, round.run());
+    assertEquals(List.of(CONFIRMED), words());
+  }
+
+  // C-O3: the one text that says how the order stands is the one that goes.
+  @Test
+  void ofAnOrderConfirmedAndCancelledInTheNightOnlyTheCancelIsTexted() throws SQLException {
+    var s = waiting(TestClock.manila(PaymentShop.TODAY + "T22:00:00"));
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c, "UPDATE sales_order SET status = 'cancelled' WHERE id = ?", s.rosa().placed());
+      SmsFixtures.waiting(
+          c, s, s.rosa(), "cancelled", TestClock.manila(PaymentShop.TODAY + "T22:05:00"));
+    }
+    clock.pin(TestClock.manila("2027-01-01T07:00:00"));
+    assertEquals(0, round.run());
+    assertEquals(List.of(CANCELLED), words());
+    assertEquals(
+        Arrays.asList("overtaken", null), stored(s).stream().map(t -> t.get("reason")).toList());
   }
 }

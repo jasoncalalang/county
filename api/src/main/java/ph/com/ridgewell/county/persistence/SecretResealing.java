@@ -14,7 +14,13 @@ public class SecretResealing {
   @Inject SecretBox box;
 
   /** How many values of a business were sealed again, and how many no key opens. */
-  record SealedAgain(int sealed, int notOpened) {}
+  record SealedAgain(int sealed, int notOpened) {
+    static final SealedAgain NONE = new SealedAgain(0, 0);
+
+    SealedAgain and(SealedAgain other) {
+      return new SealedAgain(sealed + other.sealed, notOpened + other.notOpened);
+    }
+  }
 
   /** The businesses with a value that the current key did not seal. */
   @Transactional

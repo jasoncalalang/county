@@ -375,12 +375,12 @@ old one is then in neither variable. Then restart, wait, and read the newest pod
 kubectl -n county-demo rollout restart deployment/county-api &&
   kubectl -n county-demo rollout status deployment/county-api &&
   kubectl -n county-demo logs "$(kubectl -n county-demo get pods -l app.kubernetes.io/component=api \
-    --sort-by=.metadata.creationTimestamp -o name | tail -n 1)" | grep "Online payments:"
+    --sort-by=.metadata.creationTimestamp -o name | tail -n 1)" | grep "Sealing key:"
 ```
 
 `rollout restart` does not wait, and the pod before serves until the new one is ready. Its log has a line of its own start, which usually says 0 and says nothing about the new key.
 
-1. Each start seals again under the new key what the old one sealed, and logs "Online payments: N stored secrets were sealed again under the current key, M did not open".
+1. Each start seals again under the new key what the old one sealed, and logs "Sealing key: N stored secrets were sealed again under the current key, M did not open".
 2. While the pods change over, the old one cannot open what the new one sealed, and can still seal under the old key. So once the first restart is done, restart once more with both keys: the second block again, not the first.
 3. Only when the new pod of such a further restart says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`. What "did not open" was sealed under a key that is in neither variable.
    Not with the first block, which makes a third key, but with this one:

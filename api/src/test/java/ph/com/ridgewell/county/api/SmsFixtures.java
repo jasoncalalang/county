@@ -2,9 +2,12 @@ package ph.com.ridgewell.county.api;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import ph.com.ridgewell.county.domain.SmsRules;
 
 /** The Semaphore connections and the texts of a business as stored (plan PI19, C). */
 final class SmsFixtures {
@@ -52,5 +55,21 @@ final class SmsFixtures {
         "v1.none.none",
         null);
     TestSql.execute(c, "UPDATE reseller SET sms = true WHERE id = ?", reseller);
+  }
+
+  /** A text of this kind waits of the order of this reseller that is not delivered yet; its id. */
+  static long waiting(Connection c, PaymentShop s, PaymentShop.Buyer buyer, String kind, Instant at)
+      throws SQLException {
+    return TestSql.id(
+        TestSql.one(
+            c,
+            "INSERT INTO sms_message(tenant_id,reseller_id,order_id,kind,state,at,not_before)"
+                + " VALUES (?,?,?,?,'pending',?,?) RETURNING id",
+            s.tenant(),
+            buyer.id(),
+            buyer.placed(),
+            kind,
+            Timestamp.from(at),
+            Timestamp.from(SmsRules.dueAt(at))));
   }
 }

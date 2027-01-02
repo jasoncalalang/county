@@ -35,6 +35,20 @@ public final class NotificationRules {
    */
   public static final int EMAIL_EVENTS_A_DAY = 10;
 
+  /**
+   * So many emails the events of one business in a Manila day make, because all businesses share the
+   * quota of one mail server. An event whose emails would pass it makes none, that day or later. They
+   * are counted among those committed when a round looks: each other pod that sees to an event in that
+   * moment can add the emails of that one.
+   */
+  public static final int EMAILS_A_DAY = 100;
+
+  /**
+   * So many of them the events of one reseller make, so that one link does not use up the day of
+   * everybody else. While they made none, one goes to all who want it although those are more.
+   */
+  public static final int EMAILS_OF_A_RESELLER_A_DAY = 50;
+
   /** So long after its event an email still goes, or is tried again. */
   private static final Duration EMAIL_WORTH = Duration.ofHours(24);
 
@@ -65,6 +79,13 @@ public final class NotificationRules {
     SKIPPED
   }
 
+  /**
+   * The Manila day of something that happened, as it stands when a round looks: how many events of
+   * the same reseller came before it, and how many emails its business's events and that reseller's
+   * have made, whatever became of them.
+   */
+  public record EmailDay(long earlierOfReseller, long madeOfBusiness, long madeOfReseller) {}
+
   /** What happened. Each was done by the other side: nobody is told of what a member did. */
   public enum Kind implements Wire {
     ORDER_PLACED,
@@ -78,6 +99,14 @@ public final class NotificationRules {
   /** Whether what happened then is still worth an email now. */
   public static boolean worthEmail(Instant at, Instant now) {
     return !at.isBefore(now.minus(EMAIL_WORTH));
+  }
+
+  /** Whether an event of such a day makes an email for each of so many who want it, or for nobody. */
+  public static boolean makesEmail(EmailDay day, int wanting) {
+    return day.earlierOfReseller() < EMAIL_EVENTS_A_DAY
+        && day.madeOfBusiness() + wanting <= EMAILS_A_DAY
+        && (day.madeOfReseller() == 0
+            || day.madeOfReseller() + wanting <= EMAILS_OF_A_RESELLER_A_DAY);
   }
 
   /** An email whose sending was begun by then is begun again. */

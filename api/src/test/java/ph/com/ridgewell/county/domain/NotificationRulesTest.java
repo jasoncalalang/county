@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.NotificationRules.EmailDay;
 import ph.com.ridgewell.county.domain.NotificationRules.Kind;
 
 /** What a member is told of, and for how long (plan PI19, A-R1). */
@@ -68,6 +69,23 @@ class NotificationRulesTest {
           "rosa@[example.test]",
           "rosa\\@example.test"
         }) assertFalse(NotificationRules.mailable(address), "" + address);
+  }
+
+  // Plan SF8, A1: everybody who wants it or nobody.
+  @Test
+  void anEventMakesEmailWhileItsBusinessStaysWithinAHundred() {
+    assertTrue(NotificationRules.makesEmail(new EmailDay(0, 99, 0), 1));
+    assertFalse(NotificationRules.makesEmail(new EmailDay(0, 100, 0), 1));
+    assertFalse(NotificationRules.makesEmail(new EmailDay(0, 98, 0), 3));
+  }
+
+  // Plan SF8, A2. A business has 51 members at most, so a first event always fits.
+  @Test
+  void oneResellersEventsMakeAtMostHalf() {
+    assertTrue(NotificationRules.makesEmail(new EmailDay(4, 40, 40), 10));
+    assertFalse(NotificationRules.makesEmail(new EmailDay(4, 41, 41), 10));
+    assertTrue(NotificationRules.makesEmail(new EmailDay(0, 0, 0), 51));
+    assertFalse(NotificationRules.makesEmail(new EmailDay(1, 51, 51), 51));
   }
 
   // B-R1

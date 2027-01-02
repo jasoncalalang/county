@@ -80,7 +80,7 @@ class EmailCeilingApiTest {
           .then()
           .statusCode(200)
           .body(
-              "notifications.id",
+              "items.id",
               hasItems(events.stream().map(Long::intValue).toArray(Integer[]::new)));
     }
   }

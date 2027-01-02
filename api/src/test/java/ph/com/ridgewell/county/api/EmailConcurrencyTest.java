@@ -101,4 +101,50 @@ class EmailConcurrencyTest {
     }
     assertEquals(List.of(), wrong);
   }
+
+  /**
+   * The same of a day with room for one event more, when three wait that two members each want; null
+   * if the rounds added no more than one event past the ceiling.
+   */
+  private String overrun(int statement) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var events = nearlyFull(c);
+      CountStatementHook.beforeStatement(statement, this::elsewhere);
+      try {
+        assertEquals(0, round.run());
+      } catch (RuntimeException e) {
+        return "the round threw " + e.getClass().getSimpleName();
+      }
+      assertTrue(!CountStatementHook.disarm(), "a round has no statement " + statement);
+      var made = EmailFixtures.emailsOf(c, events);
+      long day = 98 + made.stream().mapToLong(Long::longValue).sum();
+      if (day <= 102 && List.of(0L, 2L).containsAll(made)) return null;
+      return day + " emails in the day, " + made + " of the three events";
+    }
+  }
+
+  /** A day of 98 emails in which three more events wait; the ids of the three. */
+  private List<Long> nearlyFull(Connection c) throws SQLException {
+    var s = happened(c);
+    EmailFixtures.nothingLeft(source);
+    EmailFixtures.made(c, s.ben(), 98, AT);
+    return NotificationFixtures.placements(c, s, 3, AT);
+  }
+
+  // Plan SF8, A5: no lock is taken for the ceiling, and this is all that costs.
+  @Test
+  void anotherRoundAddsAtMostTheEmailsOfOneEvent() throws SQLException {
+    int statements;
+    try (Connection c = source.getConnection()) {
+      nearlyFull(c);
+      statements = CountStatementHook.statementsOf(round::run);
+    }
+    List<String> wrong = new ArrayList<>();
+    for (int statement = 1; statement <= statements; statement++) {
+      EmailFixtures.nothingLeft(source);
+      String overrun = overrun(statement);
+      if (overrun != null) wrong.add("before statement " + statement + ": " + overrun);
+    }
+    assertEquals(List.of(), wrong);
+  }
 }

@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -75,6 +76,44 @@ final class EmailFixtures {
             event,
             user,
             Timestamp.from(at)));
+  }
+
+  /**
+   * So many events of a reseller at this moment were seen to, and each made one email that was sent.
+   * It is to nobody who is a member, so that whoever is one has only their own.
+   */
+  static void made(Connection c, PaymentShop.Buyer buyer, int emails, Instant at)
+      throws SQLException {
+    made(c, buyer, emails, at, "'sent', 0, at, at");
+  }
+
+  /** The same with what became of them: the state, the tries, when one began and when it was over. */
+  static void made(
+      Connection c, PaymentShop.Buyer buyer, int emails, Instant at, String became)
+      throws SQLException {
+    for (long event : NotificationFixtures.placements(c, buyer, emails, at)) {
+      TestSql.execute(c, "UPDATE notification SET dispatched_at = at WHERE id = ?", event);
+      TestSql.execute(
+          c,
+          "INSERT INTO email_delivery(tenant_id,notification_id,user_id,not_before,"
+              + "state,tries,claimed_at,closed_at)"
+              + " SELECT tenant_id, id, 0, at + interval '25 minutes', "
+              + became
+              + " FROM notification WHERE id = ?",
+          event);
+    }
+  }
+
+  /** How many emails each of these events made, in their order. */
+  static List<Long> emailsOf(Connection c, List<Long> events) throws SQLException {
+    var emails = new ArrayList<Long>();
+    for (long event : events)
+      emails.add(
+          (Long)
+              TestSql.one(
+                      c, "SELECT count(*) AS n FROM email_delivery WHERE notification_id = ?", event)
+                  .get("n"));
+    return emails;
   }
 
   /** The sending of an email began at this moment, and nobody wrote what became of it. */

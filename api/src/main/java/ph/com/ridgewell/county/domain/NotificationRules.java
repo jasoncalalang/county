@@ -65,6 +65,13 @@ public final class NotificationRules {
     SKIPPED
   }
 
+  /**
+   * The Manila day of something that happened, as it stands when a round looks: how many events of
+   * the same reseller came before it, and how many emails its business's events and that reseller's
+   * have made, whatever became of them.
+   */
+  public record EmailDay(long earlierOfReseller, long madeOfBusiness, long madeOfReseller) {}
+
   /** What happened. Each was done by the other side: nobody is told of what a member did. */
   public enum Kind implements Wire {
     ORDER_PLACED,
@@ -78,6 +85,11 @@ public final class NotificationRules {
   /** Whether what happened then is still worth an email now. */
   public static boolean worthEmail(Instant at, Instant now) {
     return !at.isBefore(now.minus(EMAIL_WORTH));
+  }
+
+  /** Whether an event of such a day makes an email for each of so many who want it, or for nobody. */
+  public static boolean makesEmail(EmailDay day, int wanting) {
+    throw new UnsupportedOperationException();
   }
 
   /** An email whose sending was begun by then is begun again. */

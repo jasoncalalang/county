@@ -90,7 +90,7 @@ class SmsMigrationTest {
     onlyAdds("sms_messages", "sms_message");
   }
 
-  // ADR 0028, 17: nobody is texted until the owner says so.
+  // ADR 0028, 19: nobody is texted until the owner says so.
   @Test
   void everyResellerIsOffAndTheReleaseBeforeStillAddsOne() throws Exception {
     onlyAdds("reseller_sms", "reseller WHERE sms");

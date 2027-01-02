@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
-/** Which texts are made, and of what (plan PI19, C-Q1, T5; ADR 0028, 11). */
+/** Which texts are made, and of what (plan PI19, C-Q1, T5; ADR 0028, 13). */
 @QuarkusTest
 class SmsQueueApiTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");

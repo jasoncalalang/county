@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.persistence.ResellerTexts;
 
-/** Whether a reseller is texted (plan PI19, C-W1; ADR 0028, 17). */
+/** Whether a reseller is texted (plan PI19, C-W1; ADR 0028, 19). */
 @QuarkusTest
 class ResellerSmsApiTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");
@@ -113,7 +113,7 @@ class ResellerSmsApiTest {
     }
   }
 
-  // ADR 0028, 17: who hears from a reseller that they want no texts can stop them at once.
+  // ADR 0028, 19: who hears from a reseller that they want no texts can stop them at once.
   @Test
   @TestSecurity(
       user = "reseller-sms-staff",

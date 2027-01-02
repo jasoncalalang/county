@@ -246,7 +246,7 @@ class SmsRoundApiTest {
     assertEquals("not_connected", stored(s).getFirst().get("reason"));
   }
 
-  // C-O3, T26: after a day without rounds nobody is told of yesterday.
+  // C-O3, T21: after a day without rounds nobody is told of yesterday.
   @Test
   void aTextOfMoreThanEighteenHoursAgoIsNotSent() throws SQLException {
     var s = texting();
@@ -277,7 +277,7 @@ class SmsRoundApiTest {
         Arrays.asList("overtaken", null), stored(s).stream().map(t -> t.get("reason")).toList());
   }
 
-  // C-O4, T20: Semaphore cannot tell a text sent twice from two, so none is sent again.
+  // C-O4, T19: Semaphore cannot tell a text sent twice from two, so none is sent again.
   @Test
   void aTextThatDidNotGoOrOfWhichNobodyKnowsIsNeverSentAgain() throws SQLException {
     Map<String, Runnable> answers = new LinkedHashMap<>();
@@ -381,7 +381,7 @@ class SmsRoundApiTest {
     assertEquals("limit", stored(s).getLast().get("reason"));
   }
 
-  // T18: what one business has waiting holds up nobody else's, and a round comes to an end.
+  // T5: what one business has waiting holds up nobody else's, and a round comes to an end.
   @Test
   void theTextsOfOneBusinessHoldUpNoOtherBusinesssAndARoundTakesTwenty() throws SQLException {
     var many = texting();

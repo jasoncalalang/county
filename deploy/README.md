@@ -359,6 +359,9 @@ kubectl -n county-demo create secret generic county-payments \
 - PayMongo calls `<publicUrl>/api/webhooks/paymongo/...`, which the ingress routes as the rest of `/api`. In Cloudflare, give `/api/webhooks/` a rate limit, and no browser challenge: PayMongo cannot answer one.
 - The API calls `api.paymongo.com` on 443. The chart has no egress policy, and a `NetworkPolicy` cannot name a host, so none is added.
 
+**Change the key between 21:00 and 07:00 in Manila, and have the first restart below done before 07:00**, if any business texts its resellers. While the pods change over, the one before still looks for texts every 30 seconds and cannot open the Semaphore key that the new one sealed again. It closes each text that is due for good, and the owner reads "not connected" although the
+account is connected. Between those hours no text is taken, so none is lost. In the day, a reseller whose order is confirmed during the restart may never be texted.
+
 Change the key in this order. The old key has to stay until nothing needs it:
 
 ```bash
@@ -438,7 +441,8 @@ Two more lines are not county's own. "STARTTLS required but not supported by ser
 An owner can connect the business's own Semaphore account once the API has the sealing key of online payments: set `secrets.payments` as under "Online payments" above, also where nobody pays online. There is nothing else to set, and no account of the deployment's: each business pays Semaphore for its texts. Without the key the API says that texts are not available.
 
 - The API calls `api.semaphore.co` on 443, as it calls PayMongo.
-- Changing the sealing key is the one procedure above. The start seals the Semaphore keys again with the PayMongo ones, and "Sealing key: N stored secrets ..." counts both.
+- Changing the sealing key is the one procedure above. The start seals the Semaphore keys again with the PayMongo ones, and "Sealing key: N stored secrets ..." counts both. Do it between 21:00 and 07:00 in Manila: in the day, a text that is due while the pods change over can be closed for good as "not connected", because the pod before cannot open what the new one sealed.
+- A pod sends 20 texts at most in a round, for all businesses together, and a round follows 30 seconds after the one before. The businesses take turns, so many that wait delay one another and none is left out: with 100 of them, each has a turn in about every fifth round.
 - A text goes between 07:00 and 21:00 in Manila and is tried once. A pod that stops in the middle of a round, as at a deploy, can leave one text that says "unknown": it may have arrived, and is not sent again.
 
 **What the log says.** "Notifications by SMS: N were not sent in this round" from `DispatchLog`: Semaphore refused them or said nothing clear. They are not tried again. Which they are is in the owner's list of texts, and why is in the business's Semaphore account: a key that no longer works, no credit, or a sender name that it does not know. Lines from every business at once mean that `api.semaphore.co` cannot be reached.

@@ -138,7 +138,7 @@ class SmsConnectionApiTest {
     assertEquals(List.of("sms_connection"), tablesHolding(ref), "the search finds what is there");
   }
 
-  // ADR 0028, 16: an account has a sender name by itself.
+  // ADR 0028, 18: an account has a sender name by itself.
   @Test
   @TestSecurity(
       user = "sms-connect-plain",

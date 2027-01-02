@@ -289,7 +289,7 @@ class StaffWorkApiTest {
     assertEquals(Refusal.Kind.NOT_FOUND, refusal.kind());
   }
 
-  // Plan PI19, C-Z1 (ADR 0028, 17)
+  // Plan PI19, C-Z1 (ADR 0028, 19)
   @Test
   @TestSecurity(
       user = "staff-stops-texts",

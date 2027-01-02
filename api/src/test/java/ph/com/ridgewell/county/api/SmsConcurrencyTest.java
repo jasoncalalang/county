@@ -24,7 +24,7 @@ import ph.com.ridgewell.county.persistence.SmsConnections;
 import ph.com.ridgewell.county.persistence.SmsRound;
 import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
-/** Two pods run their rounds at once, as they do while one replaces the other (PI19, C-O6, T19). */
+/** Two pods run their rounds at once, as they do while one replaces the other (PI19, C-O6, T18). */
 @QuarkusTest
 class SmsConcurrencyTest {
   private static final Instant AT = TestClock.manila(PaymentShop.TODAY + "T10:00:00");

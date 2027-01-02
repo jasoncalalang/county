@@ -12,7 +12,7 @@ import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
- * Whether a reseller is texted (ADR 0028, 17): an owner starts it, and any member stops it. One
+ * Whether a reseller is texted (ADR 0028, 19): an owner starts it, and any member stops it. One
  * already so changes and records nothing. It can be started before Semaphore is connected.
  */
 @ApplicationScoped

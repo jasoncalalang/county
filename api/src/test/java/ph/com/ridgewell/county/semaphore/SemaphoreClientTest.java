@@ -1,11 +1,15 @@
 package ph.com.ridgewell.county.semaphore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static ph.com.ridgewell.county.semaphore.FakeSemaphore.ACCOUNT;
 import static ph.com.ridgewell.county.semaphore.FakeSemaphore.SEND;
 import static ph.com.ridgewell.county.semaphore.FakeSemaphore.message;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +22,7 @@ import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.domain.SmsRules.State;
 import ph.com.ridgewell.county.semaphore.SemaphoreClient.Receipt;
+import ph.com.ridgewell.county.semaphore.SemaphoreFailure.Kind;
 
 /** What is sent to Semaphore, and what county makes of its answers (plan PI19, C-N1, T13, T22). */
 class SemaphoreClientTest {
@@ -154,6 +159,91 @@ class SemaphoreClientTest {
       var took = Duration.ofNanos(System.nanoTime() - start);
       assertTrue(took.compareTo(DEADLINE.plusSeconds(2)) < 0, failure.getKey() + " took " + took);
       assertEquals(1, SEMAPHORE.calls().size(), failure.getKey());
+    }
+  }
+
+  /** What became of the key: null when it was accepted. */
+  private static Kind asked() {
+    try {
+      client.account(KEY);
+      return null;
+    } catch (SemaphoreFailure e) {
+      saysNothingOfTheKeyOrTheAnswer(e);
+      return e.kind();
+    }
+  }
+
+  /** As a log would print it, were one printed. */
+  private static void saysNothingOfTheKeyOrTheAnswer(SemaphoreFailure failure) {
+    var printed = new StringWriter();
+    failure.printStackTrace(new PrintWriter(printed, true));
+    for (String secret : List.of("kkkkkkkk", "apikey", "http", "Rosa", "4711"))
+      assertFalse(printed.toString().contains(secret), secret);
+  }
+
+  @Test
+  void aKeyIsAcceptedWhenSemaphoreNamesItsAccount() {
+    assertEquals(null, asked());
+
+    var call = SEMAPHORE.calls().getFirst();
+    assertEquals(1, SEMAPHORE.calls().size());
+    assertEquals(ACCOUNT, call.operation());
+    assertEquals(Map.of("apikey", KEY.reveal()), call.asked());
+
+    SEMAPHORE.answers(ACCOUNT, 200, "{\"account_id\":\"4711\",\"account_name\":\"Rosa\"}");
+    assertEquals(null, asked());
+  }
+
+  @Test
+  void aKeyThatSemaphoreKnowsNoAccountOfIsRefused() {
+    for (String none :
+        List.of(
+            "{}",
+            "[]",
+            "",
+            "Rosa",
+            "{\"account_id\":null,\"account_name\":\"Rosa\"}",
+            "{\"account_id\":\"Rosa\"}",
+            "{\"account_id\":\"\"}",
+            "{\"account_id\":4711.5}",
+            "{\"error\":\"Rosa\"}")) {
+      SEMAPHORE.answers(ACCOUNT, 200, none);
+      assertEquals(Kind.KEY_REFUSED, asked(), none);
+    }
+    for (int status : new int[] {401, 403}) {
+      SEMAPHORE.answers(ACCOUNT, status, "{\"account_id\":4711}");
+      assertEquals(Kind.KEY_REFUSED, asked(), "status " + status);
+    }
+  }
+
+  @Test
+  void anythingElseSaysNothingOfTheKey() {
+    Map<String, Runnable> failures = new LinkedHashMap<>();
+    for (int status : new int[] {201, 302, 400, 404, 422, 429, 500, 503})
+      failures.put(
+          "status " + status,
+          () -> SEMAPHORE.answers(ACCOUNT, status, "{\"account_id\":4711,\"account_name\":\"Rosa\"}"));
+    failures.put("a redirect", () -> SEMAPHORE.redirects(ACCOUNT));
+    failures.put("a hang-up", () -> SEMAPHORE.hangsUp(ACCOUNT));
+    failures.put("a stall before the headers", () -> SEMAPHORE.stallsBeforeItsHeaders(ACCOUNT));
+    failures.put("a stall in the body", () -> SEMAPHORE.stallsInItsBody(ACCOUNT));
+    failures.put(
+        "an answer that is too large",
+        () ->
+            SEMAPHORE.answers(
+                ACCOUNT, 200, "{\"account_id\":4711}" + " ".repeat(SmsRules.ANSWER_MAX)));
+    for (var failure : failures.entrySet()) {
+      SEMAPHORE.reset();
+      failure.getValue().run();
+      long start = System.nanoTime();
+
+      assertEquals(Kind.UNAVAILABLE, asked(), failure.getKey());
+
+      var took = Duration.ofNanos(System.nanoTime() - start);
+      assertTrue(took.compareTo(DEADLINE.plusSeconds(2)) < 0, failure.getKey() + " took " + took);
+      assertTrue(
+          SEMAPHORE.calls().stream().allMatch(call -> call.operation().equals(ACCOUNT)),
+          failure.getKey() + " led elsewhere");
     }
   }
 

@@ -94,6 +94,11 @@ public class SemaphoreClient {
         .orElse(UNKNOWN);
   }
 
+  /** Has Semaphore say that it knows an account of this key, or throws {@link SemaphoreFailure}. */
+  public void account(Secret key) {
+    throw new UnsupportedOperationException();
+  }
+
   /** What Semaphore says of the one text it was asked for. */
   private static Receipt receipt(JsonNode told) {
     String id = told.path("message_id").asText();

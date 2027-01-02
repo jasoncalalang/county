@@ -18,9 +18,9 @@ export function ResellerTextsLine({ reseller }: { reseller: ResellerView }) {
   return line && <div className={ui.small}>{line}</div>;
 }
 
-/** The first of a reseller's actions that is on the screen: the row and the card both have them. */
+/** The first of a reseller's actions that is on the screen: the row and the card both have them, and the hidden one has no offsetParent. */
 function firstAction(id: number) {
-  return [...document.querySelectorAll<HTMLElement>(`[data-actions-of="${id}"] :is(button, a)`)].find((each) => each.checkVisibility());
+  return [...document.querySelectorAll<HTMLElement>(`[data-actions-of="${id}"] :is(button, a)`)].find((each) => each.offsetParent !== null);
 }
 
 /** One press of a button that turns texts on or off. */

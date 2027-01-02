@@ -17,11 +17,17 @@ export function TextMessagesSection() {
   const api = useApi();
   const heading = useRef<HTMLHeadingElement>(null);
   const load = useCallback(() => readSms(api.get), [api]);
-  const { data: connection, error, replace } = useLoad(load, { enabled: api.ready });
+  const { data: connection, error, replace, reload } = useLoad(load, { enabled: api.ready });
+
+  /** Shows the account as it was saved. A read under way may answer with what was, and the newest read is the one that counts. */
+  function saved(now: SmsView) {
+    replace(now);
+    reload();
+  }
 
   /** The button that asked to disconnect is gone with the account, so the keyboard goes to the heading. */
   function ended(now: SmsView) {
-    flushSync(() => replace(now));
+    flushSync(() => saved(now));
     heading.current?.focus();
   }
 
@@ -34,7 +40,7 @@ export function TextMessagesSection() {
         <>
           <p role="status">{smsText(connection)}</p>
           {connection.available && <Notes />}
-          {connection.available && <AccountForm connection={connection} onSaved={replace} />}
+          {connection.available && <AccountForm connection={connection} onSaved={saved} />}
           {connection.connected && <Disconnect onDone={ended} />}
         </>
       ) : (

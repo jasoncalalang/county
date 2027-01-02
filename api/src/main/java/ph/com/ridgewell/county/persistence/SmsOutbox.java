@@ -59,10 +59,10 @@ public class SmsOutbox {
   }
 
   /**
-   * Takes the text of a business that waits longest, if one is due and this is an hour in which a text goes: what
-   * was due in the day and no round saw to is as late at night as what is made then. It may have
-   * waited, so how things stand is asked again: it is closed with the reason if it is not to go, and
-   * else its sending has begun.
+   * Takes the text of a business that waits longest, if one is due and this is an hour in which a
+   * text goes: what was due in the day and no round saw to is as late at night as what is made then.
+   * It may have waited, so how things stand is asked again: it is closed with the reason if it is not
+   * to go, and else its sending has begun.
    */
   @Transactional
   Optional<Taken> claim(long tenantId) {

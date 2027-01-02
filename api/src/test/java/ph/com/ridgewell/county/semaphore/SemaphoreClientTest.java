@@ -1,0 +1,171 @@
+package ph.com.ridgewell.county.semaphore;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static ph.com.ridgewell.county.semaphore.FakeSemaphore.SEND;
+import static ph.com.ridgewell.county.semaphore.FakeSemaphore.message;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.domain.SmsRules;
+import ph.com.ridgewell.county.domain.SmsRules.State;
+import ph.com.ridgewell.county.semaphore.SemaphoreClient.Receipt;
+
+/** What is sent to Semaphore, and what county makes of its answers (plan PI19, C-N1, T13, T22). */
+class SemaphoreClientTest {
+  private static final Duration DEADLINE = Duration.ofSeconds(1);
+  private static final Secret KEY = new Secret(FakeSemaphore.key('k'));
+  private static final Receipt UNKNOWN = new Receipt(State.UNKNOWN, null);
+  private static final Receipt FAILED = new Receipt(State.FAILED, null);
+
+  private static final FakeSemaphore SEMAPHORE = new FakeSemaphore();
+  private static SemaphoreClient client;
+
+  @BeforeAll
+  static void start() {
+    SEMAPHORE.start();
+    client = new SemaphoreClient(new ObjectMapper(), SEMAPHORE.address(), DEADLINE);
+  }
+
+  @AfterAll
+  static void stop() {
+    SEMAPHORE.reset();
+    SEMAPHORE.stop();
+  }
+
+  @BeforeEach
+  void forgetCalls() {
+    SEMAPHORE.reset();
+  }
+
+  private static Receipt send() {
+    return client.send(KEY, null, "639171234567", "Order 1");
+  }
+
+  @Test
+  void aTextIsAFormWithTheKeyInItsBodyAndASenderOnlyWhenThereIsOne() {
+    String text = "Order 12 from Ni\u00F1a & Sons' = 1+1. Total P1,200.00.";
+
+    assertEquals(new Receipt(State.SENT, "1001"), client.send(KEY, "ROSA", "639171234567", text));
+    assertEquals(new Receipt(State.SENT, "1002"), client.send(KEY, null, "639171234568", text));
+
+    var calls = SEMAPHORE.calls();
+    assertEquals(2, calls.size());
+    for (var call : calls) {
+      assertEquals(SEND, call.operation());
+      assertEquals(null, call.query());
+      assertEquals("application/x-www-form-urlencoded", call.contentType());
+    }
+    assertEquals(
+        Map.of(
+            "apikey", KEY.reveal(), "number", "639171234567", "message", text, "sendername", "ROSA"),
+        calls.getFirst().form());
+    assertEquals(
+        Map.of("apikey", KEY.reveal(), "number", "639171234568", "message", text),
+        calls.getLast().form());
+  }
+
+  /** Every answer whose text is not what was expected, and what it was taken for. */
+  private static Map<String, Receipt> wrong(Map<String, Receipt> expected, int status) {
+    Map<String, Receipt> wrong = new LinkedHashMap<>();
+    for (var answer : expected.entrySet()) {
+      SEMAPHORE.reset();
+      SEMAPHORE.answers(SEND, status, answer.getKey());
+      var came = send();
+      if (!came.equals(answer.getValue())) wrong.put(answer.getKey(), came);
+      assertEquals(1, SEMAPHORE.calls().size(), answer.getKey());
+    }
+    return wrong;
+  }
+
+  @Test
+  void onlyAnIdAndAStatusThatIsNotFailedMeanThatItWasSent() {
+    Map<String, Receipt> answers = new LinkedHashMap<>();
+    for (String status : List.of("Queued", "Pending", "Sent", "queued", "PENDING", "sent"))
+      answers.put("[" + message(7, status) + "]", new Receipt(State.SENT, "7"));
+    answers.put("[" + message("\"1234567\"", "Sent") + "]", new Receipt(State.SENT, "1234567"));
+    answers.put(
+        "[" + message("\"" + "9".repeat(40) + "\"", "Sent") + "]",
+        new Receipt(State.SENT, "9".repeat(40)));
+    answers.put(
+        "[" + message(7, "Sent") + "," + message(8, "Failed") + "]", new Receipt(State.SENT, "7"));
+    for (String status : List.of("Failed", "failed", "Refunded", "REFUNDED"))
+      answers.put("[" + message(7, status) + "]", FAILED);
+    for (String unclear :
+        List.of(
+            "[" + message(7, "Blocked") + "]",
+            "[" + message(7, "") + "]",
+            "[" + message("null", "Sent") + "]",
+            "[" + message("\"\"", "Sent") + "]",
+            "[" + message("-7", "Sent") + "]",
+            "[" + message("7.5", "Sent") + "]",
+            "[" + message("\"7a\"", "Sent") + "]",
+            "[" + message("\"" + "9".repeat(41) + "\"", "Sent") + "]",
+            "[{\"message_id\":7}]",
+            "[{\"message_id\":7,\"status\":1}]",
+            message(7, "Sent"),
+            "{\"sendername\":[\"The selected sendername is invalid.\"]}",
+            "[\"Sent\"]",
+            "[]",
+            "[",
+            "\"Sent\"",
+            "<html>Sent</html>",
+            "")) answers.put(unclear, UNKNOWN);
+
+    assertEquals(Map.of(), wrong(answers, 200));
+  }
+
+  // Semaphore's page says of no status what it means, so none of them says that nothing was sent.
+  @Test
+  void anAnswerWithAnotherStatusSaysNothingOfTheText() {
+    String sent = "[" + message(7, "Sent") + "]";
+    for (int status : new int[] {301, 302, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503})
+      assertEquals(Map.of(), wrong(Map.of(sent, UNKNOWN), status), "status " + status);
+    assertEquals(Map.of(), wrong(Map.of(sent, new Receipt(State.SENT, "7")), 201));
+  }
+
+  @Test
+  void aTextIsAskedForOnceWhateverHappens() {
+    Map<String, Runnable> failures = new LinkedHashMap<>();
+    failures.put("a redirect", () -> SEMAPHORE.redirects(SEND));
+    failures.put("a hang-up", () -> SEMAPHORE.hangsUp(SEND));
+    failures.put("a stall before the headers", () -> SEMAPHORE.stallsBeforeItsHeaders(SEND));
+    failures.put("a stall in the body", () -> SEMAPHORE.stallsInItsBody(SEND));
+    failures.put(
+        "an answer that is too large",
+        () ->
+            SEMAPHORE.answers(
+                SEND, 200, "[" + message(7, "Sent") + "]" + " ".repeat(SmsRules.ANSWER_MAX)));
+    for (var failure : failures.entrySet()) {
+      SEMAPHORE.reset();
+      failure.getValue().run();
+      long start = System.nanoTime();
+
+      assertEquals(UNKNOWN, send(), failure.getKey());
+
+      var took = Duration.ofNanos(System.nanoTime() - start);
+      assertTrue(took.compareTo(DEADLINE.plusSeconds(2)) < 0, failure.getKey() + " took " + took);
+      assertEquals(1, SEMAPHORE.calls().size(), failure.getKey());
+    }
+  }
+
+  @Test
+  void whenNobodyAnswersItIsNotKnown() {
+    var gone = new FakeSemaphore();
+    gone.start();
+    String nobody = gone.address();
+    gone.stop();
+    assertEquals(
+        UNKNOWN,
+        new SemaphoreClient(new ObjectMapper(), nobody, DEADLINE)
+            .send(KEY, null, "639171234567", "Order 1"));
+  }
+}

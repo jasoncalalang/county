@@ -18,6 +18,12 @@ public final class SmsRules {
   /** So long after what it tells of a text still goes: one of the evening does in the morning. */
   private static final Duration WORTH = Duration.ofHours(18);
 
+  /** Longest county waits for a whole answer of Semaphore's. */
+  public static final Duration DEADLINE = Duration.ofSeconds(8);
+
+  /** Most an answer of Semaphore's may hold, in bytes. */
+  public static final int ANSWER_MAX = 65_536;
+
   /** Most a key may hold, in characters. */
   public static final int KEY_MAX = 100;
 

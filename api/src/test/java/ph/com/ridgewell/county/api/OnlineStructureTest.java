@@ -34,13 +34,16 @@ class OnlineStructureTest {
   }
 
   @Test
-  void onlyTheBoxTheClientAndTheSignatureReadTheTextOfASecret() throws IOException {
+  void onlyTheBoxTheTwoClientsAndTheSignatureReadTheTextOfASecret() throws IOException {
     List<String> found = new ArrayList<>();
     for (Path source : sources())
       if (Files.readString(source).matches("(?s).*[.:]\\s*reveal\\b.*")) found.add(simple(source));
     assertEquals(
         List.of(
-            "paymongo.PayMongoClient", "paymongo.PayMongoSignature", "persistence.SecretBox"),
+            "paymongo.PayMongoClient",
+            "paymongo.PayMongoSignature",
+            "persistence.SecretBox",
+            "semaphore.SemaphoreClient"),
         found);
   }
 

@@ -1,7 +1,8 @@
 // Staff through the real stack: the owner invites an address, a second person whose token is verified
-// for it joins, works an order and shows by name in its history, is refused what only the owner may do,
-// and is removed, and an invitation sent to them after they joined goes with them. A person whose
+// for it joins, works an order and shows by name in its history, is refused what only the owner may do, stops a
+// reseller's texts, and is removed, and an invitation sent to them after they joined goes with them. A person whose
 // token is not verified for the address sees no invitation.
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { addProduct, addReseller, createBusiness, mintIdToken, ownerApi, resellerPage, signedIn, type TokenClaims } from "./support";
 import { API_URL } from "./env";
@@ -99,6 +100,31 @@ test("the staff member is refused what only the owner may do, and the owner is n
   expect((await ownerApi(MEMBER, "/orders", { claims: VERIFIED })).status).toBe(200);
   // A staff member's own token cannot claim anything more: they already belong to a business.
   expect((await ownerApi(MEMBER, "/invitations/1/accept", { method: "POST", claims: VERIFIED })).status).toBe(409);
+});
+
+// Plan PI19, E-R1: whoever hears that a reseller wants no texts can stop them, and nothing else of texts is theirs.
+test("the staff member stops a reseller's texts, and is refused the account, the list and turning texts on", async () => {
+  const [{ id }] = (await ownerApi(OWNER, "/resellers")).body.items as { id: number }[];
+  expect((await ownerApi(OWNER, `/resellers/${id}/sms/start`, { method: "POST" })).body.sms).toBe(true);
+  await nav(member).getByRole("link", { name: "Resellers", exact: true }).click();
+  const row = member.getByRole("row", { name: /Aling Rosa/ });
+  await expect(row.getByText("Texts on", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Stop texts" }).click();
+  await expect(row.getByText("Texts on", { exact: true })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /texts/ })).toHaveCount(0);
+
+  const apiKey = randomUUID().replaceAll("-", "");
+  for (const [method, path, body] of [
+    ["GET", "/settings/sms"],
+    ["PUT", "/settings/sms", { apiKey }],
+    ["DELETE", "/settings/sms"],
+    ["GET", "/sms-messages"],
+    ["POST", `/resellers/${id}/sms/start`],
+  ] as const) {
+    expect((await ownerApi(MEMBER, path, { method, body, claims: VERIFIED })).status, `${method} ${path}`).toBe(403);
+  }
+  const [reseller] = (await ownerApi(OWNER, "/resellers")).body.items as { sms: boolean }[];
+  expect(reseller.sms).toBe(false);
 });
 
 test("the owner invites the same address again after they joined", async () => {

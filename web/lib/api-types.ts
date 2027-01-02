@@ -1377,3 +1377,10 @@ export interface NotificationCountView {
   /** What the caller has not marked as read, 100 for that or more. */
   unread: number;
 }
+
+/** Whether the caller gets notifications by email: absent from an API release before it. */
+export interface NotificationSettingView {
+  email: boolean;
+  /** False when the server sends no email: it can only be turned off. */
+  emailAvailable: boolean;
+}

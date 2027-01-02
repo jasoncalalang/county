@@ -11033,7 +11033,7 @@ function marks(page: Page) {
   return sent;
 }
 /** What the notifications are to the fake API from now on. */
-async function notified(request: APIRequestContext, data: { failRead?: boolean }) {
+async function notified(request: APIRequestContext, data: { emailAvailable?: boolean; failSettings?: boolean; failRead?: boolean }) {
   expect((await request.post(`${API}/__notifications`, { data })).status()).toBe(204);
 }
 
@@ -11127,4 +11127,144 @@ test("notifications: a refusal to mark changes nothing and says to try again", a
   await notified(request, { failRead: false });
   await markButton(page).click();
   await expect(isNew(page)).toHaveCount(0);
+});
+
+const emailCard = (page: Page) => page.getByRole("region", { name: "Email", exact: true });
+const emailSwitch = (page: Page) => emailCard(page).getByRole("switch", { name: "Email me about new notifications", exact: true });
+const SETTING = /\/api\/notifications\/settings$/;
+const DAILY = "At most 100 emails a day go out for the whole business. Everything always shows in this list.";
+/** The signed-in person's address, as Google gave it. */
+const signedInAs = async (request: APIRequestContext, email: string | null) => expect((await request.post(`${API}/__invitations`, { data: { email } })).status()).toBe(204);
+
+/** Everything the page asked for, said in the console or showed in a toast. */
+function told(page: Page) {
+  const all: string[] = [];
+  page.on("request", (r) => all.push(r.url()));
+  page.on("console", (message) => all.push(message.text()));
+  return async () => [...all, page.url(), await page.title(), ...(await page.locator("body > div[role=status], [role=status][aria-live]").allInnerTexts())];
+}
+
+// D-E4: the member's own, off until they turn it on. Their address is on this page and nowhere else (T29).
+for (const width of [1280, PHONE]) {
+  test(`notifications: a member turns their own email on and off, and reads to whom it goes and the limit, at ${width} px`, async ({ browser, baseURL, request }) => {
+    await ordinaryPhoneBusiness(request);
+    const address = `${unbroken("m", 48)}@example.com`;
+    expect(address).toHaveLength(60);
+    await signedInAs(request, address);
+    const page = await signedIn(browser, baseURL!, width);
+    const all = told(page);
+    const sent: unknown[] = [];
+    page.on("request", (r) => {
+      if (SETTING.test(r.url()) && r.method() === "PUT") sent.push(r.postDataJSON());
+    });
+    await page.goto("/notifications");
+    await expect(emailSwitch(page)).not.toBeChecked();
+    await expect(emailSwitch(page)).toHaveAccessibleDescription(`Emails go to ${address}, the Google account you sign in with. ${DAILY}`);
+    expect((await boxOf(emailCard(page).getByText("Off", { exact: true }))).height, "the word is on one line").toBeLessThanOrEqual(24);
+    await expectFits(page, "Notifications with a long address");
+    expect((await boxOf(emailCard(page).locator("label"))).height, "the switch's row").toBeGreaterThanOrEqual(44);
+    const first = await boxOf(notices(page).first());
+    expect(first.y + first.height, "where the first notification ends").toBeLessThanOrEqual(page.viewportSize()!.height);
+    await shot(page, `notifications-email-${width}`);
+
+    // The button, the switch, the links of the rows.
+    await markButton(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(emailSwitch(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(notices(page).getByRole("link").first()).toBeFocused();
+
+    const release = await holdAnswer(page, "PUT", SETTING);
+    await emailSwitch(page).press("Space");
+    await expect(emailSwitch(page)).toBeDisabled();
+    await expect(emailSwitch(page)).not.toBeChecked();
+    await emailSwitch(page).click({ force: true });
+    release();
+    await expect(emailSwitch(page)).toBeChecked();
+    await expect(emailSwitch(page)).toBeEnabled();
+    await expect(emailCard(page).getByText("On", { exact: true })).toBeVisible();
+    expect(sent).toEqual([{ email: true }]);
+    await shot(page, `notifications-email-on-${width}`);
+    await page.reload();
+    await expect(emailSwitch(page)).toBeChecked();
+    await emailCard(page).getByText("Email me about new notifications").click();
+    await expect(emailSwitch(page)).not.toBeChecked();
+    expect(sent).toEqual([{ email: true }, { email: false }]);
+    await expect(emailCard(page).getByRole("alert")).toHaveCount(0);
+    expect((await all()).filter((each) => decodeURIComponent(each).includes(address)), "where the address is").toEqual([]);
+  });
+}
+
+test("notifications: while the server sends no email it cannot be turned on, and who has it on can turn it off", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await signedInAs(request, "luz@example.com");
+  await notified(request, { emailAvailable: false });
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/notifications");
+  const cannot = "Email is not set up on this server, so it cannot be turned on.";
+  await expect(emailSwitch(page)).toBeDisabled();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription(cannot);
+  await expect(emailCard(page).getByText(/luz@|At most/)).toHaveCount(0);
+  await shot(page, "notifications-email-none-390");
+
+  await notified(request, { emailAvailable: true });
+  await page.reload();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+  await notified(request, { emailAvailable: false });
+  await page.reload();
+  await expect(emailSwitch(page)).toBeChecked();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription("Email is not set up on this server, so nothing is sent.");
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).not.toBeChecked();
+  await expect(emailSwitch(page)).toBeDisabled();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription(cannot);
+});
+
+test("notifications: a refusal of the switch leaves it as it was and says why under it, never in a toast", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await signedInAs(request, "luz@example.com");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(emailSwitch(page)).toBeEnabled();
+  const toasts = page.locator("[role=status][aria-live]");
+  await page.route(SETTING, (route) => (route.request().method() === "PUT" ? route.abort() : route.fallback()));
+  await emailSwitch(page).click();
+  await expect(emailCard(page).getByRole("alert")).toHaveText("Could not save, try again");
+  await expect(emailSwitch(page)).not.toBeChecked();
+  await expect(emailSwitch(page)).toBeEnabled();
+  await page.unroute(SETTING);
+
+  // The server was set up when the page was read, and is not any more.
+  await notified(request, { emailAvailable: false });
+  await emailSwitch(page).click();
+  await expect(emailCard(page).getByRole("alert")).toHaveText("Email is not set up on this server");
+  await expect(emailSwitch(page)).toBeDisabled();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription("Email is not set up on this server, so it cannot be turned on.");
+  await expect(toasts).toHaveText("");
+
+  // Once it is, the same press goes through and the refusal is gone.
+  await notified(request, { emailAvailable: true });
+  await page.reload();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+  await expect(emailCard(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("notifications: a setting that cannot be read says so in the card, and the list shows all the same; with no address it says so", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await notified(request, { failSettings: true });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(emailCard(page).getByRole("status")).toHaveText("Could not load your email setting, try again");
+  await expect(emailCard(page).getByRole("switch")).toHaveCount(0);
+  await expect(notices(page)).toHaveCount(1);
+
+  await notified(request, { failSettings: false });
+  await signedInAs(request, null);
+  await page.reload();
+  await expect(emailSwitch(page)).toHaveAccessibleDescription(
+    `county has no email address for you, so no email can reach you. It takes the address from Google when you sign in. ${DAILY}`,
+  );
+  await expect(emailSwitch(page)).toBeEnabled();
 });

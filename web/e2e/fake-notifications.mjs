@@ -4,13 +4,14 @@
 const UNREAD_MOST = 100;
 
 /** What a business has of it: nothing happened yet, so nobody has read anything. */
-export const noNotifications = () => ({ rows: [], nextId: 50_001, readTo: { owner: 0, staff: 0 }, failRead: false });
+export const noNotifications = () => ({ rows: [], nextId: 50_001, readTo: { owner: 0, staff: 0 }, email: { owner: false, staff: false }, emailAvailable: true, failRead: false, failSettings: false });
 
 /** Notifications over the fake's records: a business has them in `notifications`. */
 export function fakeNotifications(db, { send, problem, field, body, now, pageOf, resellerName }) {
   const told = () => db().notifications;
   const caller = () => db().role ?? "owner";
   const isUnread = (row) => row.id > told().readTo[caller()];
+  const setting = () => ({ email: told().email[caller()], emailAvailable: told().emailAvailable });
   const numberOf = (records, id) => records.find((each) => each.id === id)?.number ?? null;
   const LIST = {
     tag: "n",
@@ -42,9 +43,18 @@ export function fakeNotifications(db, { send, problem, field, body, now, pageOf,
         told().readTo[caller()] = Math.max(told().readTo[caller()], Math.min(upTo, told().rows.at(-1)?.id ?? 0));
         return send(res, 204);
       }
+      if (path === "/notifications/settings") {
+        if (told().failSettings) return problem(res, 500, "Something went wrong");
+        if (req.method === "GET") return send(res, 200, setting());
+        const email = (await body(req))?.email;
+        if (typeof email !== "boolean") return field(res, "email", "Enter true or false");
+        if (email && !told().emailAvailable) return problem(res, 503, "Email is not set up on this server");
+        told().email[caller()] = email;
+        return send(res, 200, setting());
+      }
       return problem(res, 404, "Not found");
     },
-    /** Test hook: what fails from now on, until the next reset. */
+    /** Test hook: whether the server sends email, and what fails, from now on until the next reset. */
     async change(req, res) {
       Object.assign(told(), await body(req));
       return send(res, 204);

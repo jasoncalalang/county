@@ -167,7 +167,7 @@ describe("the sign-in session", () => {
 // Plan PI19: what members are told of.
 describe("the notifications", () => {
   // The page itself is among the pages read above.
-  it.each(["notification-rows.tsx"])("%s is short and parses no input", (name) => {
+  it.each(["email-switch.tsx", "notification-rows.tsx"])("%s is short and parses no input", (name) => {
     const text = files.find((file) => file.name === `app/(dashboard)/_components/${name}`)?.text ?? "";
     expect(text).not.toBe("");
     expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);

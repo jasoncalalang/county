@@ -25,6 +25,8 @@ interface ShellValue {
   business: BusinessView;
   /** What the caller is in this business; the API refuses staff whatever the page shows. */
   role: Role;
+  /** The address the caller signs in with, or null when Google gave none. It is shown to them and goes nowhere else. */
+  email: string | null;
   /** Every branch, closed ones too; none when they could not be read, or the API is of a release before them. */
   branches: BranchView[];
   setBusiness: (business: BusinessView) => void;
@@ -52,6 +54,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<Role | null>(null);
   // What the API said, beside the role read from it: an older API names none, and has no staff screen.
   const [apiRole, setApiRole] = useState<MeView["role"]>(null);
+  const [email, setEmail] = useState<string | null>(null);
   const { counts, refreshPlaced, refreshUnread } = useNavCounts(api, { enabled: api.ready && business !== null, pollMs: POLL_MS });
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([]);
   const nextToast = useRef(0);
@@ -67,6 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       }
       setRole(mine);
       setApiRole(me.role ?? null);
+      setEmail(me.user.email ?? null);
       // The business this person belongs to now: a different one replaces the one held.
       setBusiness((current) => (current?.id === tenant.id ? current : tenant));
     },
@@ -147,7 +151,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <main id="content" tabIndex={-1} className={ui.main}>
         {business && role && (branches || failures > 0) ? (
           <ShellContext.Provider
-            value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, refreshUnread, toast }}
+            value={{ business, role, email, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, refreshUnread, toast }}
           >
             {children}
           </ShellContext.Provider>

@@ -689,6 +689,26 @@ button:disabled {
   left: 19px;
 }
 
+.toggle input:disabled {
+  opacity: 0.6;
+}
+/* A switch of its own in a card: what it is, how it stands, and the lines about it. */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.switchRow > span {
+  flex: none;
+}
+.emailCard {
+  padding: 4px 16px 12px;
+  margin-bottom: 16px;
+}
+.emailCard p {
+  margin: 4px 0 0;
+}
+
 /* States */
 .empty {
   text-align: center;

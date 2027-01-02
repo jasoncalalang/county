@@ -5,6 +5,7 @@ import type { NotificationView } from "@/lib/api-types";
 import { useApi } from "@/lib/dashboard/api";
 import { listFailure, markedRead, markRead, markUpTo } from "@/lib/dashboard/notifications";
 import { useRows } from "@/lib/dashboard/use-rows";
+import { EmailSwitch } from "../_components/email-switch";
 import { Freshness } from "../_components/freshness";
 import { LoadMore } from "../_components/load-more";
 import { NotificationRows } from "../_components/notification-rows";
@@ -51,6 +52,8 @@ export default function NotificationsPage() {
           </button>
         )}
       </div>
+
+      <EmailSwitch />
 
       {rows === null ? (
         failure ? (

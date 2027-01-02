@@ -13,6 +13,7 @@ import io.quarkus.test.security.oidc.OidcSecurity;
 import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -227,6 +228,8 @@ class SmsRoundApiTest {
       var text = stored(s).getFirst();
       assertEquals("skipped", text.get("state"));
       assertEquals(reason.getKey(), text.get("reason"));
+      // That was its business's turn, as the sending of one is.
+      assertEquals(Timestamp.from(AT), text.get("claimed_at"), reason.getKey());
     }
   }
 

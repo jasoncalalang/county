@@ -10,6 +10,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +80,37 @@ class SmsTurnsApiTest {
           0,
           TestSql.rows(c, "SELECT id FROM sms_message WHERE state = 'pending'").size(),
           "texts that are only to be closed were left for the next round");
+    }
+  }
+
+  // T5: twenty businesses with many texts that wait would otherwise be first until they have none.
+  @Test
+  void theBusinessWhoseLastTurnIsLongestAgoIsFirst() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      List<PaymentShop> businesses = new ArrayList<>();
+      for (int business = 1; business <= 21; business++) {
+        var s = texting(c);
+        businesses.add(s);
+        // The later a business is made here, the later its texts were due.
+        for (int text = 1; text <= 3; text++)
+          SmsFixtures.waiting(c, s, s.rosa(), "cancelled", EARLIER.plusSeconds(business));
+      }
+      var twentieth = businesses.get(19);
+      var last = businesses.get(20);
+
+      assertEquals(0, round.run());
+      assertEquals(List.of(1L, 0L), List.of(in(c, twentieth, "sent"), in(c, last, "sent")));
+
+      // The last never had a turn, so the twentieth is the one that gets none now.
+      clock.pin(AT.plusSeconds(30));
+      assertEquals(0, round.run());
+      assertEquals(List.of(1L, 1L), List.of(in(c, twentieth, "sent"), in(c, last, "sent")));
+
+      // And now the turn of the twentieth is the one longest ago.
+      clock.pin(AT.plusSeconds(60));
+      assertEquals(0, round.run());
+      assertEquals(List.of(2L, 1L), List.of(in(c, twentieth, "sent"), in(c, last, "sent")));
+      assertEquals(60, semaphore.texts().size());
     }
   }
 

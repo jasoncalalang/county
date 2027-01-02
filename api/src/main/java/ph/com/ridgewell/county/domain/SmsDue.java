@@ -12,6 +12,7 @@ import ph.com.ridgewell.county.domain.SmsRules.Reason;
  * @param switchedOn whether the reseller is texted
  * @param connected whether the business has an account that texts can be sent with
  * @param order how the order stands
+ * @param earlierThatDay how many texts of the same reseller came before it in its Manila day
  * @param number the reseller's, if what is stored is one
  */
 public record SmsDue(
@@ -21,6 +22,7 @@ public record SmsDue(
     boolean blocked,
     boolean connected,
     OrderRules.Status order,
+    long earlierThatDay,
     Optional<String> number,
     String words) {
 

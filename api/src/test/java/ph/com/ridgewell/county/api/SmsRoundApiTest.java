@@ -15,7 +15,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -311,5 +313,32 @@ class SmsRoundApiTest {
     assertEquals(0, round.run());
     assertEquals(List.of(), sent());
     assertEquals("sending", stored(s).getFirst().get("state"));
+  }
+
+  // C-O5, T5: whoever has the business do it, a reseller costs it six texts a day at most.
+  @Test
+  void theSeventhTextOfAResellerInAManilaDayIsNotSent() throws SQLException {
+    var s = texting();
+    var midnight = TestClock.manila(PaymentShop.TODAY + "T00:00:00");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE reseller SET sms = true WHERE id = ?", s.ben().id());
+      for (var buyer : List.of(s.rosa(), s.ben()))
+        TestSql.execute(
+            c, "UPDATE sales_order SET status = 'confirmed' WHERE id = ?", buyer.placed());
+      // Of the day before, and of another reseller: neither counts.
+      for (int text = 1; text <= 6; text++)
+        SmsFixtures.waiting(c, s, s.rosa(), "confirmed", midnight.minusSeconds(1));
+      SmsFixtures.waiting(c, s, s.ben(), "confirmed", midnight);
+      for (int text = 1; text <= 7; text++)
+        SmsFixtures.waiting(c, s, s.rosa(), "confirmed", midnight);
+    }
+    while (stored(s).stream().anyMatch(text -> text.get("state").equals("pending")))
+      assertEquals(0, round.run());
+
+    assertEquals(13, sent().size());
+    var states = new ArrayList<>(Collections.nCopies(13, "sent"));
+    states.add("skipped");
+    assertEquals(states, stored(s).stream().map(text -> text.get("state")).toList());
+    assertEquals("limit", stored(s).getLast().get("reason"));
   }
 }

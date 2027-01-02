@@ -23,11 +23,12 @@ class SmsDueTest {
     private boolean blocked;
     private boolean connected = true;
     private Status order = Status.CONFIRMED;
+    private long earlierThatDay;
     private Optional<String> number = Optional.of("639171234567");
     private String words = WORDS;
 
     private Optional<Reason> whyNot() {
-      return new SmsDue(kind, at, switchedOn, blocked, connected, order, number, words)
+      return new SmsDue(kind, at, switchedOn, blocked, connected, order, earlierThatDay, number, words)
           .whyNot(NOW);
     }
   }
@@ -68,6 +69,16 @@ class SmsDueTest {
     goes(cancelled);
   }
 
+  // C-O5
+  @Test
+  void aResellerGetsSixTextsOfADay() {
+    var due = new Due();
+    due.earlierThatDay = 5;
+    goes(due);
+    due.earlierThatDay = 6;
+    isNotSent(Reason.LIMIT, due);
+  }
+
   // T7: no name leads to such words; whatever else did would stop here.
   @Test
   void wordsThatMayNotGoAreRefused() {
@@ -87,6 +98,7 @@ class SmsDueTest {
     due.blocked = true;
     due.connected = false;
     due.order = Status.CANCELLED;
+    due.earlierThatDay = 6;
     due.number = Optional.empty();
     due.words = "";
     isNotSent(Reason.EXPIRED, due);
@@ -99,6 +111,8 @@ class SmsDueTest {
     due.connected = true;
     isNotSent(Reason.OVERTAKEN, due);
     due.order = Status.CONFIRMED;
+    isNotSent(Reason.LIMIT, due);
+    due.earlierThatDay = 0;
     isNotSent(Reason.NO_NUMBER, due);
     due.number = Optional.of("639171234567");
     isNotSent(Reason.REFUSED_TEXT, due);

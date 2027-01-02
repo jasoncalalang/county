@@ -83,6 +83,7 @@ public class SmsOutbox {
         reseller.currentStatus() == ResellerStatus.BLOCKED,
         connected,
         order.currentStatus(),
+        0,
         SmsRules.number(reseller.mobile),
         words(kind, order));
   }

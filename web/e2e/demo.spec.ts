@@ -11251,6 +11251,30 @@ test("notifications: a refusal of the switch leaves it as it was and says why un
   await expect(emailCard(page).getByRole("alert")).toHaveCount(0);
 });
 
+test("notifications: an answer read before the switch was pressed does not turn it back", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(emailSwitch(page)).toBeEnabled();
+  // A gateway's 503 has the setting read again, and that answer is slow.
+  let down = true;
+  await page.route(SETTING, (route) => (down && route.request().method() === "PUT" ? route.fulfill({ status: 503, body: "" }) : route.fallback()));
+  const release = await holdAnswer(page, "GET", SETTING, { times: 1 });
+  const asked = page.waitForRequest((r) => SETTING.test(r.url()) && r.method() === "GET");
+  await emailSwitch(page).click();
+  await expect(emailCard(page).getByRole("alert")).toHaveText("Could not save, try again");
+  const early = await asked;
+  down = false;
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+
+  const late = page.waitForResponse((r) => r.request() === early);
+  release();
+  await onScreen(page, late);
+  await expect(emailSwitch(page)).toBeChecked();
+  expect(await (await request.get(`${API}/notifications/settings`, { headers: OWNER })).json()).toEqual({ email: true, emailAvailable: true });
+});
+
 test("notifications: a setting that cannot be read says so in the card, and the list shows all the same; with no address it says so", async ({ browser, baseURL, request }) => {
   await ordinaryPhoneBusiness(request);
   await notified(request, { failSettings: true });

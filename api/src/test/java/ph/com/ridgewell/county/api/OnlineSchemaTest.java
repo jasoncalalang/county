@@ -2,7 +2,6 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static ph.com.ridgewell.county.api.OnlineFixtures.CONNECTION;
@@ -25,12 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -370,54 +364,18 @@ class OnlineSchemaTest {
     clock.pin(TestClock.manila(PaymentShop.TODAY + "T10:00:00"));
     var pool = Executors.newSingleThreadExecutor();
     try (Connection other = source.getConnection()) {
-      for (var request : requests(other, "online-schema-locks-before").entrySet()) {
-        request.getValue().work(other);
-        int statements =
-            CountStatementHook.statementsOf(() -> done(request.getValue(), other));
-        for (String file : new TreeSet<>(WAIT.keySet())) {
-          String sql = again(file);
-          for (int nth = 1; nth <= statements; nth++) {
-            var running = new AtomicReference<Future<?>>();
-            CountStatementHook.beforeStatement(nth, () -> running.set(begun(pool, sql)));
-            request.getValue().work(other);
-            assertFalse(CountStatementHook.disarm(), request.getKey() + " has no " + nth);
-            running.get().get(30, TimeUnit.SECONDS);
-          }
-        }
-      }
+      for (var request : requests(other, "online-schema-locks-before").entrySet())
+        for (String file : new TreeSet<>(WAIT.keySet()))
+          BlockedMigration.beforeEveryStatement(
+              source,
+              pool,
+              request.getKey(),
+              () -> {},
+              () -> done(request.getValue(), other),
+              again(file));
     } finally {
       CountStatementHook.disarm();
       pool.shutdownNow();
     }
-  }
-
-  /** The migration in a transaction of its own, once it is through or waits for a lock. */
-  private Future<?> begun(ExecutorService pool, String sql) {
-    var backend = new CompletableFuture<Integer>();
-    var running =
-        pool.submit(
-            () -> {
-              try (Connection holder = source.getConnection()) {
-                holder.setAutoCommit(false);
-                backend.complete(
-                    (Integer) TestSql.one(holder, "SELECT pg_backend_pid() AS pid").get("pid"));
-                try {
-                  TestSql.execute(holder, sql);
-                } finally {
-                  holder.rollback();
-                }
-              }
-              return null;
-            });
-    try (Connection watcher = source.getConnection()) {
-      int pid = backend.get(20, TimeUnit.SECONDS);
-      while (!running.isDone()
-          && !(Boolean)
-              TestSql.one(watcher, "SELECT cardinality(pg_blocking_pids(?)) > 0 AS waits", pid)
-                  .get("waits")) Thread.sleep(5);
-    } catch (Exception e) {
-      throw new AssertionError(e);
-    }
-    return running;
   }
 }

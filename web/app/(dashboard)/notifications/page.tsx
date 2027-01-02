@@ -47,7 +47,7 @@ export default function NotificationsPage() {
           Notifications
         </h1>
         {upTo !== null && (
-          <button type="button" className={`${ui.secondary} ${ui.underTitle}`} disabled={marking} onClick={() => mark(upTo)}>
+          <button type="button" className={`${ui.secondary} ${ui.wideOnPhone}`} disabled={marking} onClick={() => mark(upTo)}>
             Mark all as read
           </button>
         )}

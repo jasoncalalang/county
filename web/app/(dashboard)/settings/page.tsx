@@ -15,6 +15,7 @@ import { OnlinePaymentsSection } from "../_components/online-payments-section";
 import { OrderWindowForm } from "../_components/order-window-form";
 import { OwnerOnly } from "../_components/owner-only";
 import { useShell } from "../_components/shell";
+import { TextMessagesSection } from "../_components/text-messages-section";
 import ui from "../../ui.module.css";
 
 const PREVIEW_DELAY_MS = 300;
@@ -114,6 +115,7 @@ function Settings() {
       <OrderWindowForm />
       <DeliveryCalendarForm onChanged={askPreview} />
       <OnlinePaymentsSection />
+      <TextMessagesSection />
     </div>
   );
 }

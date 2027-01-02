@@ -160,12 +160,13 @@
 .pageHeader .title {
   margin: 0;
 }
-/* Focus comes to a title when the button beside it is gone: not that it can be pressed. */
-.title:focus {
+/* Focus comes to a title or a heading when the button that had it is gone: not that it can be pressed. */
+.title:focus,
+.heading:focus {
   outline: none;
 }
 @media (max-width: 899px) {
-  .underTitle {
+  .wideOnPhone {
     width: 100%;
   }
 }

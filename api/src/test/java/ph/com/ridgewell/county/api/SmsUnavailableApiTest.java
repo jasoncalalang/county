@@ -90,7 +90,7 @@ class SmsUnavailableApiTest {
     long tenant;
     try (Connection c = source.getConnection()) {
       tenant = TestOwners.createBusiness(c, "sms-key-gone");
-      TestSql.execute(c, SmsFixtures.CONNECTION, tenant, "g".repeat(22), "v1.none.none", null);
+      TestSql.execute(c, SmsFixtures.CONNECTION, tenant, "smskeygone".repeat(2) + "ab", "v1.none.none", null);
     }
     notAvailable();
     SmsApi.disconnect().then().statusCode(200).body("connected", is(false));

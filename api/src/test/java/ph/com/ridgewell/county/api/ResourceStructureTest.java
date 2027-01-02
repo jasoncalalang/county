@@ -247,7 +247,10 @@ class ResourceStructureTest {
     // And the notifications, which PI19 added after that.
     before
         .keySet()
-        .removeIf(operation -> operation.matches("[A-Z]+ (notifications(/.*)?|settings/sms)"));
+        .removeIf(
+            operation ->
+                operation.matches(
+                    "[A-Z]+ (notifications(/.*)?|settings/sms|resellers/\\{id}/sms/(start|stop))"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -295,6 +298,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/receivable", "OwnerPaymentResource");
     areas.put("orders/{id}/credit", "OwnerPaymentResource");
     areas.put("orders/{id}/online-payment", "OwnerOnlinePaymentResource");
+    areas.put("resellers/{id}/sms", "OwnerSmsResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
     areas.put("payments", "OwnerPaymentResource");
@@ -618,15 +622,20 @@ class ResourceStructureTest {
   /** Plan PI19, 3.7. */
   @Test
   void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
-    assertEquals(60, count(AccessTable.LEVELS, Access.MEMBER));
-    assertEquals(68, count(AccessTable.LEVELS, Access.OWNER));
+    assertEquals(61, count(AccessTable.LEVELS, Access.MEMBER));
+    assertEquals(69, count(AccessTable.LEVELS, Access.OWNER));
   }
 
   /** Plan PI19, 3.5: {@link AccessTable} has the level of each. */
   @Test
   void theTextsAreOnlyInTheirOwnAuthenticatedResource() {
     assertEquals(
-        Set.of("GET settings/sms", "PUT settings/sms", "DELETE settings/sms"),
+        Set.of(
+            "GET settings/sms",
+            "PUT settings/sms",
+            "DELETE settings/sms",
+            "POST resellers/{id}/sms/start",
+            "POST resellers/{id}/sms/stop"),
         operations("OwnerSmsResource"));
     Class<?> resource = load(API + "OwnerSmsResource");
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));

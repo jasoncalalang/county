@@ -88,7 +88,8 @@ final class AccessTable {
           "GET notifications/count",
           "POST notifications/read",
           "GET notifications/settings",
-          "PUT notifications/settings"
+          "PUT notifications/settings",
+          "POST resellers/{id}/sms/stop"
         }) levels.put(operation, Access.MEMBER);
     for (String operation :
         new String[] {
@@ -159,7 +160,8 @@ final class AccessTable {
           "DELETE settings/online-payments",
           "GET settings/sms",
           "PUT settings/sms",
-          "DELETE settings/sms"
+          "DELETE settings/sms",
+          "POST resellers/{id}/sms/start"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);
   }

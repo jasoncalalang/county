@@ -83,6 +83,8 @@ class OwnerAuthApiTest {
           "get /api/settings/sms",
           "put /api/settings/sms",
           "delete /api/settings/sms",
+          "post /api/resellers/{id}/sms/start",
+          "post /api/resellers/{id}/sms/stop",
           "get /api/staff",
           "post /api/staff/invitations",
           "delete /api/staff/invitations/{id}",

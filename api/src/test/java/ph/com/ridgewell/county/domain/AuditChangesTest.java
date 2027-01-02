@@ -215,6 +215,7 @@ class AuditChangesTest {
         null,
         days,
         1,
+        false,
         null,
         null);
   }

@@ -102,6 +102,7 @@ class ReportWordingTest {
           "domain/SmsRecords.java",
           "domain/SmsRules.java",
           "domain/SmsText.java",
+          "persistence/ResellerTexts.java",
           "persistence/SmsConnection.java",
           "persistence/SmsConnectionStore.java",
           "persistence/SmsConnections.java",

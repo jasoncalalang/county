@@ -19,6 +19,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.persistence.ResellerTexts;
 import ph.com.ridgewell.county.persistence.SmsConnections;
 import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
@@ -27,6 +28,7 @@ import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 class SmsIsolationTest {
   FakeSemaphore semaphore;
   @Inject AgroalDataSource source;
+  @Inject ResellerTexts texts;
   @Inject SmsConnections connections;
 
   @BeforeEach
@@ -101,5 +103,35 @@ class SmsIsolationTest {
     SmsApi.disconnect().then().statusCode(200).body("connected", is(false));
     assertEquals(before, stored(a));
     assertEquals(ofA, connections.status("sms-tenant-a"));
+  }
+
+  // C-I1, T2
+  @Test
+  @TestSecurity(
+      user = "sms-switch-b",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sms-switch-b")})
+  void aResellerOfAnotherBusinessIsNotFoundAndStaysAsTheyAre() throws SQLException {
+    PaymentShop a;
+    PaymentShop b;
+    try (Connection c = source.getConnection()) {
+      a = PaymentShop.make(c, "sms-switch-a");
+      b = PaymentShop.make(c, "sms-switch-b");
+    }
+    texts.start("sms-switch-a", a.rosa().id());
+    SmsApi.start(b.rosa().id()).then().statusCode(200);
+    var before = List.of(resellers(a), stored(a.tenant()));
+    SmsApi.stop(a.rosa().id()).then().statusCode(404).body("detail", is("Not found"));
+    SmsApi.start(a.ben().id()).then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, List.of(resellers(a), stored(a.tenant())));
+  }
+
+  private Object resellers(PaymentShop s) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return TestSql.rows(
+          c,
+          "SELECT to_jsonb(r)::text AS row FROM reseller r WHERE tenant_id = ? ORDER BY id",
+          s.tenant());
+    }
   }
 }

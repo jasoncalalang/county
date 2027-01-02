@@ -35,6 +35,16 @@ final class SmsApi {
     return given().basePath("").delete("/api/" + PATH);
   }
 
+  /** Turns the texts of a reseller on. */
+  static Response start(long reseller) {
+    return given().basePath("").post("/api/resellers/" + reseller + "/sms/start");
+  }
+
+  /** Turns them off. */
+  static Response stop(long reseller) {
+    return given().basePath("").post("/api/resellers/" + reseller + "/sms/stop");
+  }
+
   static Response send(String body) {
     return given().basePath("").contentType("application/json").body(body).put("/api/" + PATH);
   }

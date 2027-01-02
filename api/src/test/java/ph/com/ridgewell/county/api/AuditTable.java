@@ -80,6 +80,8 @@ final class AuditTable {
     rows.put("POST resellers/{id}/block", List.of(Action.RESELLER_BLOCKED));
     rows.put("POST resellers/{id}/unblock", List.of(Action.RESELLER_UNBLOCKED));
     rows.put("POST resellers/{id}/reissue-link", List.of(Action.RESELLER_LINK_REISSUED));
+    rows.put("POST resellers/{id}/sms/start", List.of(Action.RESELLER_SMS_STARTED));
+    rows.put("POST resellers/{id}/sms/stop", List.of(Action.RESELLER_SMS_STOPPED));
     rows.put("PUT resellers/{id}/delivery-days", List.of(Action.RESELLER_DELIVERY_DAYS_CHANGED));
     rows.put("PUT settings", List.of(Action.SETTINGS_CHANGED));
     rows.put("POST branches", List.of(Action.BRANCH_CREATED));

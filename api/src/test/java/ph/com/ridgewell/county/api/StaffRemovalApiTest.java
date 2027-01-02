@@ -333,7 +333,7 @@ class StaffRemovalApiTest {
       user = "removed-sms",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "removed-sms")})
-  void aRemovedMemberIsNotFoundOnTheSemaphoreAccount() throws SQLException {
+  void aRemovedMemberIsNotFoundOnTheTextsAndTheSemaphoreAccount() throws SQLException {
     PaymentShop shop;
     try (Connection c = source.getConnection()) {
       shop = PaymentShop.make(c, "removed-sms-owner");
@@ -346,7 +346,11 @@ class StaffRemovalApiTest {
     }
     for (var answer :
         List.of(
-            SmsApi.status(), SmsApi.connect(FakeSemaphore.key('r')), SmsApi.disconnect()))
+            SmsApi.status(),
+            SmsApi.connect(FakeSemaphore.key('r')),
+            SmsApi.disconnect(),
+            SmsApi.start(shop.rosa().id()),
+            SmsApi.stop(shop.rosa().id())))
       answer.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(0, count("SELECT count(*) AS n FROM sms_connection WHERE tenant_id = ?", tenant));
   }

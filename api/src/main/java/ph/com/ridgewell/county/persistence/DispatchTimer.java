@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.NotificationRules;
+import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.persistence.DispatchLog.Channel;
 
 /**
@@ -23,6 +25,10 @@ import ph.com.ridgewell.county.persistence.DispatchLog.Channel;
  */
 @ApplicationScoped
 public class DispatchTimer {
+  /** What a stop gives the rounds in hand: the longest that one email or one text may take. */
+  private static final Duration IN_HAND =
+      Collections.max(List.of(NotificationRules.MAIL_DEADLINE, SmsRules.DEADLINE));
+
   @Inject DispatchLog log;
   @Inject EmailRound emails;
   @Inject SmsRound texts;
@@ -50,7 +56,7 @@ public class DispatchTimer {
     if (threads == null) return;
     threads.shutdown();
     try {
-      threads.awaitTermination(NotificationRules.MAIL_DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
+      threads.awaitTermination(IN_HAND.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }

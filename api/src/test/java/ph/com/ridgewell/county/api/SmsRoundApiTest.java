@@ -268,4 +268,48 @@ class SmsRoundApiTest {
     assertEquals(
         Arrays.asList("overtaken", null), stored(s).stream().map(t -> t.get("reason")).toList());
   }
+
+  // C-O4, T20: Semaphore cannot tell a text sent twice from two, so none is sent again.
+  @Test
+  void aTextThatDidNotGoOrOfWhichNobodyKnowsIsNeverSentAgain() throws SQLException {
+    Map<String, Runnable> answers = new LinkedHashMap<>();
+    answers.put(
+        "failed", () -> semaphore.answers(SEND, 200, "[" + message(5, "Failed") + "]"));
+    answers.put("unknown", () -> semaphore.answers(SEND, 500, "[" + message(5, "Failed") + "]"));
+    for (var answer : answers.entrySet()) {
+      semaphore.reset();
+      answer.getValue().run();
+      var s = waiting(AT);
+
+      assertEquals(1, round.run(), answer.getKey());
+      assertEquals(List.of(CONFIRMED), words());
+
+      semaphore.reset();
+      for (Instant later : List.of(AT, AT.plus(Duration.ofHours(1)))) {
+        clock.pin(later);
+        assertEquals(0, round.run());
+      }
+      assertEquals(List.of(), sent());
+      var text = stored(s).getFirst();
+      assertEquals(answer.getKey(), text.get("state"));
+      assertEquals(null, text.get("provider_ref"));
+      clock.pin(AT);
+    }
+  }
+
+  // C-O4: a pod died between the sending and the writing down.
+  @Test
+  void aTextWhoseSendingWasBegunAndNeverRecordedIsNotSentAgain() throws SQLException {
+    var s = waiting(AT);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(
+          c,
+          "UPDATE sms_message SET state = 'sending', claimed_at = at WHERE tenant_id = ?",
+          s.tenant());
+    }
+    clock.pin(AT.plus(Duration.ofHours(1)));
+    assertEquals(0, round.run());
+    assertEquals(List.of(), sent());
+    assertEquals("sending", stored(s).getFirst().get("state"));
+  }
 }

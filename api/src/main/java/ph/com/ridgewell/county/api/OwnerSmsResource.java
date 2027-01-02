@@ -47,4 +47,11 @@ public class OwnerSmsResource {
     return SmsViews.connection(
         connections.connect(Subjects.of(identity), input.apiKey(), input.senderName()));
   }
+
+  @Requires(Access.OWNER)
+  @DELETE
+  @Path("settings/sms")
+  public SmsViews.Connection disconnect() {
+    return SmsViews.connection(connections.disconnect(Subjects.of(identity)));
+  }
 }

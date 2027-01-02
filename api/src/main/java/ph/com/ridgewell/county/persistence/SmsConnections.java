@@ -32,8 +32,9 @@ public class SmsConnections {
     return store.connected(caller, new SmsConnectionStore.Account(key, senderName));
   }
 
+  /** Ends the account there is, if any. Semaphore is told nothing: the key goes on working there. */
   public SmsRecords.Connection disconnect(String subject) {
-    throw new UnsupportedOperationException();
+    return store.disconnected(tenants.caller(subject));
   }
 
   private void known(Secret key) {

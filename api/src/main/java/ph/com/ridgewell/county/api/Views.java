@@ -843,6 +843,7 @@ public final class Views {
                 "online_payments_connected",
                 "online_payments_disconnected",
                 "sms_connected",
+                "sms_disconnected",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",

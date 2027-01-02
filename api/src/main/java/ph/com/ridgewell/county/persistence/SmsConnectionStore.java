@@ -13,7 +13,7 @@ import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsRecords.Connection;
 
 /**
- * Reads a business's {@link SmsConnection}, and stores it under the business, for writing, as a save
+ * Reads a business's {@link SmsConnection}, and stores and ends it under the business, for writing, as a save
  * of the settings is. Nothing here calls Semaphore.
  */
 @ApplicationScoped
@@ -41,13 +41,29 @@ public class SmsConnectionStore {
     var now = Times.now(clock);
     String before = ended(caller, now).map(connection -> connection.senderName).orElse(null);
     var connection = stored(caller, account, now);
+    record(caller, now, Audit.Action.SMS_CONNECTED, before, account.senderName());
+    return connection(connection);
+  }
+
+  /** Ends the account there is and records it; with none there is nothing to record. */
+  @Transactional
+  Connection disconnected(Caller caller) {
+    tenants.locked(caller);
+    var now = Times.now(clock);
+    ended(caller, now)
+        .ifPresent(
+            before -> record(caller, now, Audit.Action.SMS_DISCONNECTED, before.senderName, null));
+    return none();
+  }
+
+  private void record(
+      Caller caller, Instant now, Audit.Action action, String nameBefore, String nameAfter) {
     auditLog.record(
         caller,
         now,
-        Audit.Action.SMS_CONNECTED,
+        action,
         Audit.Target.business(),
-        AuditChanges.smsSenderName(before, account.senderName()));
-    return connection(connection);
+        AuditChanges.smsSenderName(nameBefore, nameAfter));
   }
 
   /** Ends the connection there is, if any, and erases its key. */

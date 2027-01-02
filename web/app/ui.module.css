@@ -160,6 +160,15 @@
 .pageHeader .title {
   margin: 0;
 }
+/* Focus comes to a title when the button beside it is gone: not that it can be pressed. */
+.title:focus {
+  outline: none;
+}
+@media (max-width: 899px) {
+  .underTitle {
+    width: 100%;
+  }
+}
 .controls {
   display: flex;
   flex-wrap: wrap;

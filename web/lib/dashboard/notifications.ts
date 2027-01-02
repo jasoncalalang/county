@@ -1,7 +1,7 @@
 import type { NotificationCountView, NotificationKind, NotificationView } from "../api-types";
 import { quoteNumber } from "../format";
 import { loadCounts } from "./counts";
-import { hasStatus } from "./errors";
+import { hasStatus, TRY_AGAIN } from "./errors";
 import type { Verbs } from "./api";
 import type { Get } from "./paging";
 
@@ -72,15 +72,21 @@ type Mark = Pick<NotificationView, "id" | "unread">;
 
 /** How far "Mark all as read" marks: the newest one on the screen, so that none is marked unseen. Null when it is read. */
 export function markUpTo(rows: Mark[]): number | null {
-  throw new Error(`not implemented: ${rows.length}`);
+  const newest = rows.at(0);
+  return newest?.unread ? newest.id : null;
 }
 
 /** The rows once everything up to this one is read. */
 export function markedRead<T extends Mark>(rows: T[], upTo: number): T[] {
-  throw new Error(`not implemented: ${rows.length} ${upTo}`);
+  return rows.map((row) => (row.id <= upTo ? { ...row, unread: false } : row));
 }
 
 /** Tells the API. A refusal has no message when it is on its way to sign-in. */
 export async function markRead(api: Pick<Verbs, "post">, upTo: number): Promise<{ kind: "marked" } | { kind: "refused"; message: string | null }> {
-  throw new Error(`not implemented: ${typeof api} ${upTo}`);
+  try {
+    await api.post("/notifications/read", { upTo });
+    return { kind: "marked" };
+  } catch (error) {
+    return { kind: "refused", message: hasStatus(error, 401) ? null : TRY_AGAIN };
+  }
 }

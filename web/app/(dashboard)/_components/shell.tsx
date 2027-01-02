@@ -31,6 +31,7 @@ interface ShellValue {
   /** Holds a branch as it was saved, and the business by it. */
   setBranch: (branch: BranchView) => void;
   refreshPlaced: () => void;
+  refreshUnread: () => void;
   toast: (message: string, kind?: ToastKind) => void;
 }
 
@@ -51,7 +52,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<Role | null>(null);
   // What the API said, beside the role read from it: an older API names none, and has no staff screen.
   const [apiRole, setApiRole] = useState<MeView["role"]>(null);
-  const { counts, refreshPlaced } = useNavCounts(api, { enabled: api.ready && business !== null, pollMs: POLL_MS });
+  const { counts, refreshPlaced, refreshUnread } = useNavCounts(api, { enabled: api.ready && business !== null, pollMs: POLL_MS });
   const [toasts, setToasts] = useState<{ id: number; message: string; kind: ToastKind }[]>([]);
   const nextToast = useRef(0);
 
@@ -146,7 +147,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <main id="content" tabIndex={-1} className={ui.main}>
         {business && role && (branches || failures > 0) ? (
           <ShellContext.Provider
-            value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, toast }}
+            value={{ business, role, branches: branches ?? NO_BRANCHES, setBusiness: saveBusiness, setBranch: saveBranch, refreshPlaced, refreshUnread, toast }}
           >
             {children}
           </ShellContext.Provider>

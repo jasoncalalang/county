@@ -22,6 +22,7 @@ import ph.com.ridgewell.county.persistence.DispatchLog.Channel;
 public class DispatchTimer {
   @Inject DispatchLog log;
   @Inject EmailRound emails;
+  @Inject SmsRound texts;
 
   /** Nothing in the tests, which run the rounds themselves. */
   @ConfigProperty(name = "county.dispatch.every")
@@ -36,7 +37,7 @@ public class DispatchTimer {
               Executors.newSingleThreadScheduledExecutor(
                   Thread.ofPlatform().daemon().name("county-dispatch").factory());
           thread.scheduleWithFixedDelay(
-              this::tick, pause.toMillis(), pause.toMillis(), TimeUnit.MILLISECONDS);
+              this::mail, pause.toMillis(), pause.toMillis(), TimeUnit.MILLISECONDS);
         });
   }
 
@@ -51,11 +52,15 @@ public class DispatchTimer {
     }
   }
 
+  public void text() {
+    throw new UnsupportedOperationException();
+  }
+
   /**
    * One round, and a line in the log if it did not go well. Nothing leaves it, whatever it is: one
    * throwable would end the timer for good.
    */
-  public void tick() {
+  public void mail() {
     try {
       int unsent = emails.run();
       if (unsent > 0) log.unsent(Channel.EMAIL, unsent);

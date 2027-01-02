@@ -25,8 +25,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.CapturedLog;
 import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.persistence.DispatchTimer;
 import ph.com.ridgewell.county.persistence.SmsConnections;
 import ph.com.ridgewell.county.persistence.SmsRound;
 import ph.com.ridgewell.county.semaphore.FakeSemaphore;
@@ -45,6 +47,7 @@ class SmsRoundApiTest {
   @Inject TestClock clock;
   @Inject SmsConnections connections;
   @Inject SmsRound round;
+  @Inject DispatchTimer timer;
 
   @BeforeEach
   void onTheShopsDay() throws SQLException {
@@ -296,6 +299,39 @@ class SmsRoundApiTest {
       assertEquals(answer.getKey(), text.get("state"));
       assertEquals(null, text.get("provider_ref"));
       clock.pin(AT);
+    }
+  }
+
+  // C-X1, T8, T13: whoever runs the deployment reads how many, and no log says who or what.
+  @Test
+  void aRoundOfWhichSemaphoreTakesNoTextWritesOneLineWithACount() throws SQLException {
+    try (var log = CapturedLog.ofEverything()) {
+      for (Runnable answer :
+          List.<Runnable>of(
+              () -> semaphore.answers(SEND, 200, "[" + message(5, "Failed") + "]"),
+              () -> semaphore.hangsUp(SEND))) {
+        answer.run();
+        waiting(AT);
+        waiting(AT);
+        timer.text();
+      }
+      semaphore.reset();
+      waiting(AT);
+      // A round with nothing to say says nothing.
+      timer.text();
+
+      String line = "WARN Notifications by SMS: 2 were not sent in this round";
+      assertEquals(
+          List.of(line, line),
+          log.lines().stream().filter(text -> text.contains("Notifications by")).toList());
+      assertEquals(
+          List.of(),
+          log.lines().stream()
+              .filter(
+                  text ->
+                      List.of("9171234567", "wwwwwwww", "Rosa", "Order 4", "example.test").stream()
+                          .anyMatch(text::contains))
+              .toList());
     }
   }
 

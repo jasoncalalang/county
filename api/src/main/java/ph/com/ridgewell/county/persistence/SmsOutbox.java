@@ -15,6 +15,7 @@ import ph.com.ridgewell.county.domain.SmsRules.Kind;
 import ph.com.ridgewell.county.domain.SmsRules.State;
 import ph.com.ridgewell.county.domain.SmsText;
 import ph.com.ridgewell.county.domain.Wire;
+import ph.com.ridgewell.county.semaphore.SemaphoreClient;
 
 /** The short transactions around the sending of a text, which has none of its own (ADR 0028). */
 @ApplicationScoped
@@ -95,9 +96,9 @@ public class SmsOutbox {
     };
   }
 
-  /** Semaphore took it, and calls it this. */
+  /** Keeps what became of a text. Whatever it was, the text is not sent again. */
   @Transactional
-  void sent(long id, String ref) {
-    SmsMessage.<SmsMessage>findById(id).sent(ref);
+  void record(long id, SemaphoreClient.Outcome outcome) {
+    SmsMessage.<SmsMessage>findById(id).end(outcome.state(), outcome.ref());
   }
 }

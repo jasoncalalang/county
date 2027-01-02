@@ -74,8 +74,8 @@ public class SmsMessage extends PanacheEntityBase {
     claimedAt = now;
   }
 
-  void sent(String ref) {
-    state = SmsRules.State.SENT.wire();
+  void end(SmsRules.State as, String ref) {
+    state = as.wire();
     providerRef = ref;
   }
 }

@@ -42,7 +42,10 @@ final class BlockedMigration {
     }
   }
 
-  /** The migration in a transaction of its own, once it is through or waits for a lock. */
+  /**
+   * The migration in a transaction of its own, once it is through, waits for a lock, or sleeps before
+   * it tries again to get its locks.
+   */
   private static Future<?> begun(DataSource source, ExecutorService pool, String sql) {
     var backend = new CompletableFuture<Integer>();
     var running =
@@ -64,7 +67,11 @@ final class BlockedMigration {
       int pid = backend.get(20, TimeUnit.SECONDS);
       while (!running.isDone()
           && !(Boolean)
-              TestSql.one(watcher, "SELECT cardinality(pg_blocking_pids(?)) > 0 AS waits", pid)
+              TestSql.one(
+                      watcher,
+                      "SELECT cardinality(pg_blocking_pids(pid)) > 0 OR coalesce(wait_event, '') ="
+                          + " 'PgSleep' AS waits FROM pg_stat_activity WHERE pid = ?",
+                      pid)
                   .get("waits")) Thread.sleep(5);
     } catch (Exception e) {
       throw new AssertionError(e);

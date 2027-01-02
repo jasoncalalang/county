@@ -12,10 +12,12 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,6 +87,106 @@ class LiveSignalTest {
         told.put(write.getKey(), new TreeSet<>(signals.of(write.getValue())));
       }
       assertEquals(wanted, told);
+    }
+  }
+
+  /** What a signal has a tab ask again, as the 30 second poll does (plan PI20, 3.5). */
+  private static List<String> reads(long variant, long lot) {
+    return List.of(
+        "me",
+        "orders",
+        "orders/counts",
+        "notifications",
+        "notifications/count",
+        "branches",
+        "stock",
+        "stock/" + variant + "/movements",
+        "stock/" + variant + "/lots",
+        "lots/expiring",
+        "lots/" + lot);
+  }
+
+  // T13: else a signal would make the next one, for ever.
+  @Test
+  @TestSecurity(
+      user = "live-signal-reads",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "live-signal-reads")})
+  void noReadASignalRunsMakesASignal() throws SQLException {
+    var s = shop("live-signal-reads");
+    long variant = variant(s);
+    long lot;
+    try (Connection c = source.getConnection()) {
+      StockShop.lots(c, s.ham());
+      lot = StockShop.lot(c, variant, "A1", "2027-02-20", "5");
+    }
+    try (var signals = new LiveSignals(source)) {
+      for (String read : reads(variant, lot))
+        assertEquals(
+            List.of(),
+            signals.of(() -> given().basePath("").get("/api/" + read).then().statusCode(200)),
+            read);
+    }
+  }
+
+  // T16
+  @Test
+  void aChangeThatRollsBackNotifiesNothing() throws SQLException {
+    var s = shop("live-signal-undone");
+    try (var signals = new LiveSignals(source);
+        Connection c = source.getConnection()) {
+      assertEquals(
+          List.of(),
+          signals.of(
+              () ->
+                  given()
+                      .basePath("")
+                      .contentType("application/json")
+                      .body(
+                          "{\"lines\":[{"
+                              + CatalogFixtures.baseOf(s.ham())
+                              + ",\"quantity\":1},{\"sellingUnitId\":987654321,\"quantity\":1}],"
+                              + "\"idempotencyKey\":\""
+                              + UUID.randomUUID()
+                              + "\"}")
+                      .post("/api/order/" + s.rosa().token() + "/orders")
+                      .then()
+                      .statusCode(404)),
+          "a placement that is refused");
+      c.setAutoCommit(false);
+      assertEquals(
+          List.of(),
+          signals.of(
+              () -> {
+                renamed(c, s);
+                sql(c::rollback);
+              }),
+          "a write that is undone");
+      assertEquals(
+          List.of(signals.of(s.tenant())),
+          signals.of(
+              () -> {
+                renamed(c, s);
+                renamed(c, s);
+                sql(c::commit);
+              }),
+          "the same twice, and committed");
+    }
+  }
+
+  private static void renamed(Connection c, PaymentShop s) {
+    sql(() -> TestSql.execute(c, "UPDATE product SET name = name WHERE id = ?", s.ham()));
+  }
+
+  private interface Sql {
+    void run() throws SQLException;
+  }
+
+  private static void sql(Sql work) {
+    try {
+      work.run();
+    } catch (SQLException e) {
+      throw new AssertionError(e);
     }
   }
 }

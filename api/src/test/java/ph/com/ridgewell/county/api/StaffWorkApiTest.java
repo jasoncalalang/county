@@ -288,4 +288,20 @@ class StaffWorkApiTest {
     var refusal = assertThrows(Refusal.class, () -> owners.settings("work-removed", new Requests.NamedBranch(Optional.empty())));
     assertEquals(Refusal.Kind.NOT_FOUND, refusal.kind());
   }
+
+  // Plan PI19, C-Z1 (ADR 0028, 19)
+  @Test
+  @TestSecurity(
+      user = "staff-stops-texts",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "staff-stops-texts")})
+  void aStaffMemberStopsTheTextsOfAReseller() throws SQLException {
+    PaymentShop shop;
+    try (Connection c = source.getConnection()) {
+      shop = PaymentShop.make(c, "staff-stops-texts-owner");
+      TestOwners.addStaff(c, shop.tenant(), "staff-stops-texts");
+      TestSql.execute(c, "UPDATE reseller SET sms = true WHERE id = ?", shop.rosa().id());
+    }
+    SmsApi.stop(shop.rosa().id()).then().statusCode(200).body("sms", is(false));
+  }
 }

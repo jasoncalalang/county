@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.NotificationRules;
 import ph.com.ridgewell.county.mail.Mailbox;
 
@@ -58,15 +59,15 @@ public class EmailFanOut {
 
   /** Whether few enough events of the same reseller came before it in its day. */
   private static boolean withinTheDaysLimit(Notification event) {
-    var day = event.at.atZone(Orders.ZONE).toLocalDate();
+    var day = event.at.atZone(Manila.ZONE).toLocalDate();
     long earlier =
         Notification.count(
             EARLIER_THAT_DAY,
             event.tenantId,
             event.resellerId,
             event.id,
-            day.atStartOfDay(Orders.ZONE).toInstant(),
-            day.plusDays(1).atStartOfDay(Orders.ZONE).toInstant());
+            day.atStartOfDay(Manila.ZONE).toInstant(),
+            day.plusDays(1).atStartOfDay(Manila.ZONE).toInstant());
     return earlier < NotificationRules.EMAIL_EVENTS_A_DAY;
   }
 }

@@ -14,7 +14,8 @@ public class DispatchLog {
 
   /** How a message goes. */
   public enum Channel {
-    EMAIL
+    EMAIL,
+    SMS
   }
 
   /** So many messages of a round did not go. */

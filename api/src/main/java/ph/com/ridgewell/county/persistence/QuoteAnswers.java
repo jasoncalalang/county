@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.QuoteRules.Actor;
 import ph.com.ridgewell.county.domain.QuoteRules.Status;
 import ph.com.ridgewell.county.domain.Refusal;
@@ -101,7 +102,7 @@ public class QuoteAnswers {
     // never promises a date the kitchen can no longer meet. The quote's own delivery date stays as
     // the estimate it showed (build plan §3.6).
     order.deliveryDate =
-        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Orders.ZONE);
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Manila.ZONE);
     order.total = q.total;
     order.note = "";
     order.idempotencyKey = idempotencyKey;

@@ -2,7 +2,6 @@ package ph.com.ridgewell.county.api;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agroal.api.AgroalDataSource;
@@ -24,12 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -271,6 +265,14 @@ class NotificationMigrationTest {
     }
   }
 
+  private static void ready(Serving serving, Connection other) {
+    try {
+      serving.before().work(other);
+    } catch (SQLException e) {
+      throw new AssertionError(e);
+    }
+  }
+
   // The migration comes before each statement of the request in turn.
   @Test
   @TestSecurity(
@@ -283,57 +285,16 @@ class NotificationMigrationTest {
       var requests = requests(other, "notification-locks-before");
       for (String file : WAIT.keySet())
         for (var request : requests.entrySet())
-          everyStatement(pool, other, request.getKey(), request.getValue(), again(file));
+          BlockedMigration.beforeEveryStatement(
+              source,
+              pool,
+              request.getKey(),
+              () -> ready(request.getValue(), other),
+              request.getValue().request(),
+              again(file));
     } finally {
       CountStatementHook.disarm();
       pool.shutdownNow();
     }
-  }
-
-  private void everyStatement(
-      ExecutorService pool, Connection other, String name, Serving serving, String sql)
-      throws Exception {
-    serving.before().work(other);
-    serving.request().run();
-    serving.before().work(other);
-    int statements = CountStatementHook.statementsOf(serving.request());
-    for (int nth = 1; nth <= statements; nth++) {
-      serving.before().work(other);
-      var running = new AtomicReference<Future<?>>();
-      CountStatementHook.beforeStatement(nth, () -> running.set(begun(pool, sql)));
-      serving.request().run();
-      assertFalse(CountStatementHook.disarm(), name + " has no statement " + nth);
-      running.get().get(30, TimeUnit.SECONDS);
-    }
-  }
-
-  /** The migration in a transaction of its own, once it is through or waits for a lock. */
-  private Future<?> begun(ExecutorService pool, String sql) {
-    var backend = new CompletableFuture<Integer>();
-    var running =
-        pool.submit(
-            () -> {
-              try (Connection holder = source.getConnection()) {
-                holder.setAutoCommit(false);
-                backend.complete(
-                    (Integer) TestSql.one(holder, "SELECT pg_backend_pid() AS pid").get("pid"));
-                try {
-                  TestSql.execute(holder, sql);
-                } finally {
-                  holder.rollback();
-                }
-              }
-              return null;
-            });
-    try (Connection watcher = source.getConnection()) {
-      int pid = backend.get(20, TimeUnit.SECONDS);
-      while (!running.isDone()
-          && !(Boolean)
-              TestSql.one(watcher, "SELECT cardinality(pg_blocking_pids(?)) > 0 AS waits", pid)
-                  .get("waits")) Thread.sleep(5);
-    } catch (Exception e) {
-      throw new AssertionError(e);
-    }
-    return running;
   }
 }

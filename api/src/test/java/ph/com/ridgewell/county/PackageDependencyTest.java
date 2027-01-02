@@ -68,6 +68,16 @@ class PackageDependencyTest {
     assertEquals(List.of(), hits(BASE.resolve("api"), payMongo));
   }
 
+  // Plan PI19, 3.5: what every client of another company's service uses, and nothing of county's.
+  @Test
+  void outboundKnowsNothingOfCountyAndHasTheBoundOnAnAnswer() throws IOException {
+    Path outbound = BASE.resolve("outbound");
+    assertTrue(Files.exists(outbound.resolve("BoundedBody.java")), "outbound has no BoundedBody");
+    assertEquals(
+        List.of(),
+        hits(outbound, Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.(?!outbound;)")));
+  }
+
   // Plan PI19, B-X1
   @Test
   void mailKnowsOnlyTheDomainOnlyTheServicesKnowItAndOnlyTwoOfItKnowTheMailer()
@@ -89,6 +99,18 @@ class PackageDependencyTest {
             .map(file -> MAIN.relativize(BASE.resolve(file)).toString())
             .toList(),
         naming.toList());
+  }
+
+  // Plan PI19, C-X1
+  @Test
+  void semaphoreKnowsOnlyTheDomainAndOutboundAndOnlyTheServicesKnowIt() throws IOException {
+    Pattern county =
+        Pattern.compile(
+            "\\bph\\.com\\.ridgewell\\.county\\.(?!(domain|outbound)\\b|semaphore(;|\\.SemaphoreFailure))");
+    assertEquals(List.of(), hits(BASE.resolve("semaphore"), county));
+    Pattern semaphore = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.semaphore\\b");
+    for (String other : List.of("domain", "api", "mail", "outbound", "paymongo"))
+      assertEquals(List.of(), hits(BASE.resolve(other), semaphore));
   }
 
   @Test

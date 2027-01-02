@@ -19,7 +19,7 @@ class OnlineLogTest {
       log.sealedAgain(2, 1);
       assertEquals(
           List.of(
-              "INFO Online payments: 2 stored secrets were sealed again under the current key, 1 did"
+              "INFO Sealing key: 2 stored secrets were sealed again under the current key, 1 did"
                   + " not open"),
           captured.lines());
     }

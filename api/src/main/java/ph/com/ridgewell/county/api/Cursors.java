@@ -244,4 +244,8 @@ final class Cursors {
           1,
           key -> List.of(key.id()),
           parts -> id(parts.get(0)).map(Paging.NotificationKey::new));
+
+  static final Codec<Paging.SmsKey> SMS =
+      new Codec<>(
+          "t", 1, key -> List.of(key.id()), parts -> id(parts.get(0)).map(Paging.SmsKey::new));
 }

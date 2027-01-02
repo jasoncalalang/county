@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.util.*;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.Caller;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.QuoteRules;
 import ph.com.ridgewell.county.domain.QuoteRules.Actor;
 import ph.com.ridgewell.county.domain.QuoteRules.Status;
@@ -46,7 +47,7 @@ public class Quotes {
 
   /** The business day of an instant: expiry is judged on Manila calendar days. */
   static LocalDate today(Instant now) {
-    return now.atZone(Orders.ZONE).toLocalDate();
+    return now.atZone(Manila.ZONE).toLocalDate();
   }
 
   private LocalDate today() {
@@ -111,7 +112,7 @@ public class Quotes {
     q.createdAt = now;
     q.expiresOn = expiresOn;
     q.deliveryDate =
-        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Orders.ZONE);
+        schedule.of(branches.of(reseller), reseller, now).dateFor(now, Manila.ZONE);
     q.total = priced.total();
     q.note = note == null ? "" : note;
     q.persist();

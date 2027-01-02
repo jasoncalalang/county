@@ -34,44 +34,48 @@ class OnlineStructureTest {
   }
 
   @Test
-  void onlyTheBoxTheClientAndTheSignatureReadTheTextOfASecret() throws IOException {
+  void onlyTheBoxTheTwoClientsAndTheSignatureReadTheTextOfASecret() throws IOException {
     List<String> found = new ArrayList<>();
     for (Path source : sources())
       if (Files.readString(source).matches("(?s).*[.:]\\s*reveal\\b.*")) found.add(simple(source));
     assertEquals(
         List.of(
-            "paymongo.PayMongoClient", "paymongo.PayMongoSignature", "persistence.SecretBox"),
+            "paymongo.PayMongoClient",
+            "paymongo.PayMongoSignature",
+            "persistence.SecretBox",
+            "semaphore.SemaphoreClient"),
         found);
   }
 
   /** A lock or a connection of the pool would be held for as long as PayMongo takes. */
   @Test
   void noClassThatCallsPayMongoHasATransaction() throws Exception {
+    noneHasATransaction(PayMongoClient.class, "OnlineCheckout", "OnlineChecks", "OnlineConnections");
+  }
+
+  /** These of the services are all that call this client, and none of them has a transaction. */
+  static void noneHasATransaction(Class<?> client, String... services) throws Exception {
     List<String> callers = new ArrayList<>();
     List<String> transactional = new ArrayList<>();
     for (Path source : sources()) {
       Class<?> type =
           Class.forName(name(source), false, Thread.currentThread().getContextClassLoader());
-      if (!injectsTheClient(type)) continue;
+      if (!injects(type, client)) continue;
       callers.add(simple(source));
       if (type.isAnnotationPresent(Transactional.class)) transactional.add(simple(source));
       for (Method method : type.getDeclaredMethods())
         if (method.isAnnotationPresent(Transactional.class))
           transactional.add(simple(source) + "." + method.getName());
     }
-    assertEquals(
-        List.of(
-            "persistence.OnlineCheckout", "persistence.OnlineChecks", "persistence.OnlineConnections"),
-        callers);
+    assertEquals(Stream.of(services).map("persistence."::concat).toList(), callers);
     assertEquals(List.of(), transactional);
   }
 
-  private static boolean injectsTheClient(Class<?> type) {
-    return Arrays.stream(type.getDeclaredFields())
-            .anyMatch(field -> field.getType() == PayMongoClient.class)
+  private static boolean injects(Class<?> type, Class<?> client) {
+    return Arrays.stream(type.getDeclaredFields()).anyMatch(field -> field.getType() == client)
         || Arrays.stream(type.getDeclaredConstructors())
             .map(Constructor::getParameterTypes)
             .flatMap(Arrays::stream)
-            .anyMatch(parameter -> parameter == PayMongoClient.class);
+            .anyMatch(parameter -> parameter == client);
   }
 }

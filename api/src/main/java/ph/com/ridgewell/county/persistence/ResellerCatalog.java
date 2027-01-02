@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.Results;
 
 /**
@@ -37,13 +38,13 @@ public class ResellerCatalog {
     Business business = Business.findById(reseller.tenantId);
     Instant now = Times.now(clock);
     var calendar = schedule.of(branches.of(reseller), reseller, now);
-    LocalDate deliveryDate = calendar.dateFor(now, Orders.ZONE);
+    LocalDate deliveryDate = calendar.dateFor(now, Manila.ZONE);
     var window = windows.state(business, now);
     return new Results.Catalog(
         business.name,
         reseller.name,
         deliveryDate,
-        calendar.cutoffAt(now, Orders.ZONE),
+        calendar.cutoffAt(now, Manila.ZONE),
         window.open(),
         window.opensAt(),
         window.closesAt(),

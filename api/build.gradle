@@ -56,6 +56,9 @@ tasks.withType(Test).configureEach {
     useJUnitPlatform()
     systemProperty 'java.util.logging.manager', 'org.jboss.logmanager.LogManager'
     maxParallelForks = 1
+    // Quarkus keeps an application in memory for each test profile, which the 512 MB that Gradle gives a
+    // test run by itself no longer hold.
+    maxHeapSize = '1g'
 }
 
 // The checked-in response contract is the input for a future generated web client.

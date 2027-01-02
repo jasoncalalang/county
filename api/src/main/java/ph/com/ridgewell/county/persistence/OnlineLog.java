@@ -16,10 +16,13 @@ import ph.com.ridgewell.county.paymongo.ProviderFailure;
 public class OnlineLog {
   private static final Logger LOG = Logger.getLogger(OnlineLog.class);
 
-  /** After a start: when it says 0 were sealed again, no value needs the previous key. */
+  /**
+   * After a start: when it says 0 were sealed again, no value needs the previous key. The keys of
+   * Semaphore accounts are among them, so this one line is not of online payments alone.
+   */
   void sealedAgain(int sealed, int notOpened) {
     LOG.infof(
-        "Online payments: %d stored secrets were sealed again under the current key, %d did not open",
+        "Sealing key: %d stored secrets were sealed again under the current key, %d did not open",
         sealed, notOpened);
   }
 

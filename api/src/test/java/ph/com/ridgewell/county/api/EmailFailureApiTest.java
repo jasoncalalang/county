@@ -301,10 +301,10 @@ class EmailFailureApiTest {
           c, s.tenant(), EmailFixtures.staff(c, s, staff, AT), AT);
       NotificationFixtures.placements(c, s, 1, AT);
 
-      timer.tick();
+      timer.mail();
       clock.pin(AT.plusSeconds(60));
       server.withoutTls();
-      timer.tick();
+      timer.mail();
 
       String line = "WARN Notifications by EMAIL: 2 were not sent in this round";
       assertEquals(
@@ -312,7 +312,7 @@ class EmailFailureApiTest {
           log.lines().stream().filter(text -> text.contains("Notifications by")).toList());
       assertEquals(List.of(), log.lines().stream().filter(EmailFailureApiTest::names).toList());
       // A round with nothing to say says nothing.
-      timer.tick();
+      timer.mail();
       assertEquals(
           2, log.lines().stream().filter(text -> text.contains("Notifications by")).count());
     }

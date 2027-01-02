@@ -46,7 +46,7 @@ commit SHA and `publicUrl` starts with `https://`.
 | `postgres.image` | `postgres:17` pinned by digest | |
 | `postgres.storageClass`, `postgres.size` | `longhorn`, `10Gi` | A2 |
 | `secrets.google`, `secrets.postgres`, `secrets.web` | `county-google`, `county-postgres`, `county-web` | names of Secrets that already exist |
-| `secrets.payments` | empty | the name of the Secret with the sealing key of online payments; empty: they are off (below) |
+| `secrets.payments` | empty | the name of the Secret with the sealing key of online payments and of texts; empty: both are off (below) |
 | `secrets.mail` | empty | the name of the Secret with the mail server for email to members; empty: nobody can turn email on (below) |
 | `networkPolicy.enabled`, `networkPolicy.ingressNamespace` | `true`, `ingress-nginx` | |
 
@@ -343,7 +343,7 @@ Keep `V28__branch_keys.sql` unchanged on `main` after a rollback.
 
 ### Online payments
 
-An owner can connect the business's PayMongo account once the API has a sealing key. Without one it starts as before and says that online payments are not available.
+An owner can connect the business's PayMongo account once the API has a sealing key. Without one it starts as before and says that online payments are not available. The same key seals the keys of Semaphore accounts (Texts to resellers, below).
 **Set it with this release or a later one, not with one that has PI17 PR A alone:** that one registers an endpoint at PayMongo that it does not answer, and PayMongo switches off one after 3 events that failed for good. The screens to connect and to pay are in the web app from PI17 PR C on: release it with this API or after it, never before. In front of an older API no order has a button to pay,
 and Settings says that online payments are not available yet.
 
@@ -354,10 +354,14 @@ kubectl -n county-demo create secret generic county-payments \
   --from-literal=COUNTY_SECRETS_KEY="$(openssl rand -base64 32)"
 ```
 
-- **Keep a copy of the key outside the cluster.** A backup of the database opens only with it. If it is lost, each business reads "unreadable" and its owner connects again. What resellers pay into sessions started before that cannot be verified as an event any more, so after connecting again press "Check now" on each order that shows an online payment that is not confirmed.
+- **Keep a copy of the key outside the cluster.** A backup of the database opens only with it. If it is lost, each business reads "unreadable" and its owner connects again. What resellers pay into sessions started before that cannot be verified as an event any more, so after connecting again press "Check now" on each order that shows an online payment that is not confirmed. A business that texts its resellers reads as not connected to Semaphore, and its owner connects that again too.
 - A key that is not 32 bytes in base64 stops the start, and the log names the variable. The pod before goes on serving.
 - PayMongo calls `<publicUrl>/api/webhooks/paymongo/...`, which the ingress routes as the rest of `/api`. In Cloudflare, give `/api/webhooks/` a rate limit, and no browser challenge: PayMongo cannot answer one.
 - The API calls `api.paymongo.com` on 443. The chart has no egress policy, and a `NetworkPolicy` cannot name a host, so none is added.
+
+**Change the key between 21:00 and 07:00 in Manila, and have the first restart below done before 07:00**, if any business texts its resellers. While the pods change over, the one before still looks for texts every 30 seconds and cannot open the Semaphore key that the new one sealed again. It closes each text that is due for good, and the owner reads "not connected" although the
+account is connected. Between those hours no text is taken, so none is lost. In the day, a reseller whose order is confirmed during the restart may never be texted.
+**A release that loses `secrets.payments` by mistake, or names a Secret with another key, does the same to every business:** from 07:00 to 21:00 each text that falls due is closed for good as "not connected", until a pod has the right key again, and none of those is sent after that. So look before each release that the values still name the Secret.
 
 Change the key in this order. The old key has to stay until nothing needs it:
 
@@ -375,12 +379,12 @@ old one is then in neither variable. Then restart, wait, and read the newest pod
 kubectl -n county-demo rollout restart deployment/county-api &&
   kubectl -n county-demo rollout status deployment/county-api &&
   kubectl -n county-demo logs "$(kubectl -n county-demo get pods -l app.kubernetes.io/component=api \
-    --sort-by=.metadata.creationTimestamp -o name | tail -n 1)" | grep "Online payments:"
+    --sort-by=.metadata.creationTimestamp -o name | tail -n 1)" | grep "Sealing key:"
 ```
 
 `rollout restart` does not wait, and the pod before serves until the new one is ready. Its log has a line of its own start, which usually says 0 and says nothing about the new key.
 
-1. Each start seals again under the new key what the old one sealed, and logs "Online payments: N stored secrets were sealed again under the current key, M did not open".
+1. Each start seals again under the new key what the old one sealed, and logs "Sealing key: N stored secrets were sealed again under the current key, M did not open".
 2. While the pods change over, the old one cannot open what the new one sealed, and can still seal under the old key. So once the first restart is done, restart once more with both keys: the second block again, not the first.
 3. Only when the new pod of such a further restart says that 0 were sealed again, make the Secret again without `COUNTY_SECRETS_KEY_PREVIOUS`, with the same `COUNTY_SECRETS_KEY`. What "did not open" was sealed under a key that is in neither variable.
    Not with the first block, which makes a third key, but with this one:
@@ -425,10 +429,30 @@ read -rs MAIL_PASSWORD && kubectl -n county-demo create secret generic county-ma
 - `from` is an address alone, with no name before it. It is what every email is from.
 - To change the login, make the Secret again and restart the deployment. To turn email off for everybody, set `secrets.mail` back to empty: the switches are kept.
 - The API reaches the server from the cluster, so a network that lets pods out only to some ports has to let them out to this one. The chart has no egress policy.
+- **How many emails that can be.** The first 10 events of a reseller in a day make email, and that limit is of each reseller, not of the business. So a business can make up to 10 times its links times its members with email on in a day, and nothing else bounds it: 200 resellers and 3 such members can be 6,000 emails. All businesses share the one account and its quota: when one
+  uses it up, nobody gets any until the provider counts again, and what is older than 24 hours by then is never sent. Before setting email up where strangers can sign up, build a limit for each business first (SF8 in `docs/agent-playbook.md`).
 
 **What the log says.** "Notifications by EMAIL: N were not sent in this round" from `DispatchLog`, with nothing about whom or why. They are tried again for 24 hours. A line every few minutes means that the server cannot be reached, has no STARTTLS or a certificate of another name, does not take the login, or takes longer than 10 seconds over an email: try the same five values with a mail client.
 It can also mean that a value of the Secret ends in a line break, as one made with `--from-file` can: each has to be exactly the value, so make it with `--from-literal` as above. With such a `from` members can still turn email on, but no email gets as far as the server.
 "Notifications by EMAIL: a round broke off" is a fault of county's or of the database, or the pod was stopped in the middle of a round, as at a deploy: what was in hand is taken up again after 10 minutes.
+Two more lines are not county's own. "STARTTLS required but not supported by server" is from the library that talks to the server, and says what it says: this port offers no STARTTLS. An "Undeploy failed" with "No CDI container is available" and a stack trace can come as a pod stops in the middle of a send. It harms nothing: that email is taken up again as well.
+
+### Texts to resellers
+
+An owner can connect the business's own Semaphore account once the API has the sealing key of online payments: set `secrets.payments` as under "Online payments" above, also where nobody pays online. There is nothing else to set, and no account of the deployment's: each business pays Semaphore for its texts. Without the key the API says that texts are not available.
+
+- The API calls `api.semaphore.co` on 443, as it calls PayMongo.
+- Changing the sealing key is the one procedure above. The start seals the Semaphore keys again with the PayMongo ones, and "Sealing key: N stored secrets ..." counts both. Do it between 21:00 and 07:00 in Manila: in the day, a text that is due while the pods change over can be closed for good as "not connected", because the pod before cannot open what the new one sealed.
+- A pod sends 20 texts at most in a round, for all businesses together, and a round follows 30 seconds after the one before. The businesses take turns, so many that wait delay one another and none is left out: with 100 of them, each has a turn in about every fifth round.
+- **Keep `api.replicas` at 3 or fewer.** The 20 texts are for each pod, about 40 calls a minute, and Semaphore takes 120 a minute of one account. From 4 pods on, one business with a long queue, as at 07:00, can pass that, and a text that Semaphore then refuses reads "unknown" and is not sent again.
+- A text goes between 07:00 and 21:00 in Manila and is tried once. A pod that stops in the middle of a round, as at a deploy, can leave one text that says "unknown": it may have arrived, and is not sent again.
+
+**What the log says.** "Notifications by SMS: N were not sent in this round" from `DispatchLog`: Semaphore refused them or said nothing clear. They are not tried again. Which they are is in the owner's list of texts, and why is in the business's Semaphore account: a key that no longer works, no credit, or a sender name that it does not know. Lines from every business at once mean that `api.semaphore.co` cannot be reached.
+"Notifications by SMS: a round broke off" is a fault of county's or of the database, or the stop of a pod.
+
+**Rolling back to the release before.** `V37__sms_connections.sql` and `V39__sms_messages.sql` add a table each and `V38__reseller_sms.sql` a column with a default, so the release before starts on their schema and ignores them. No statement is needed, before the rollback or after rolling forward. Accounts stay connected and resellers stay as they were switched, but that release
+sends no text and makes none of what it confirms or cancels, also not later. What waited is sent after rolling forward if it is not older than 18 hours and still true. Do not change the sealing key while that release serves: it would not seal the Semaphore keys again, and each such business would have to connect once more after the old key is gone.
+V37 takes `business`, and V39 `sales_order`, against whoever writes it until it is done. V38 takes `reseller` against everyone, who reads it too. Each is short, because no row is filled or written again, but each first waits for the open transactions that use the table, and orders and links queue behind it. Keep the three files unchanged on `main` after a rollback.
 
 ### Rolling back from the notifications release
 

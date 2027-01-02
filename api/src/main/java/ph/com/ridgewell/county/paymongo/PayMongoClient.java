@@ -23,6 +23,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import ph.com.ridgewell.county.domain.OnlineRecords;
 import ph.com.ridgewell.county.domain.OnlineRules;
 import ph.com.ridgewell.county.domain.Secret;
+import ph.com.ridgewell.county.outbound.BoundedBody;
 import ph.com.ridgewell.county.paymongo.ProviderFailure.Kind;
 
 /**

@@ -90,8 +90,8 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T1 | Another tenant's member reads, counts or marks this tenant's notifications, or uses its cursor or an id of its rows | Tenant from the credential; no operation takes a tenant or a row's id but `upTo`, which is cut to the caller's own newest row; a cursor is an id filtered by tenant | A-I1 |
 | T2 | Another tenant reads the connection or the texts, or switches a reseller of this one | The same; 404 for the reseller | C-I1 |
 | T3 | An event of tenant B mails or texts someone of tenant A | Recipients are read by the row's `tenant_id`; composite keys keep a row in its tenant | A-S1, B-I1, C-I1 |
-| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit. Seeing to its events holds up nobody else's: a round sees to all that wait, 1,000 at most, and only the sending is bounded by 20 (the review of B found both bounded by 20: 200 events of one link held up the email of every business for ten rounds). Its emails can still go before a later one of another business, because all share the 20 of a round, oldest first. That delay is bounded: in a day, 10 events times the members with email on, so 100 emails or five rounds with ten such members, which is minutes against the 24 hours an email is tried (decision 25) | B-L1, B-L2 |
-| T5 | A reseller makes the wholesaler pay for texts | No action of a link queues a text: only a member's confirm and a member's cancel do. The first 6 texts of a reseller in a Manila day go | C-Q1, C-O5 |
+| T4 | A reseller makes email without end by placing and cancelling | The first 10 events of a reseller in a Manila day make email, judged from the rows committed when the round looks, so one that commits late can make it one more (decision 23); the rest are in the list only. Requests are the edge's to limit. Seeing to its events holds up nobody else's: a round sees to all that wait, 1,000 at most, and only the sending is bounded by 20 (the review of B found both bounded by 20: 200 events of one link held up the email of every business for ten rounds). Its emails can still go before a later one of another business, because all share the 20 of a round, oldest first. That delay is bounded: in a day, 10 events times the members with email on, so 100 emails or five rounds with ten such members, which is minutes against the 24 hours an email is tried (decision 25). The 10 are for each reseller and not for the business: a business with many links is bounded only by 10 times its links times its members with email on, and all businesses share the quota of the one mail provider. A limit for each business is a work item of its own (SF8), before email is set up where strangers can sign up | B-L1, B-L2 |
+| T5 | A reseller makes the wholesaler pay for texts | No action of a link queues a text: only a member's confirm and a member's cancel do. The first 6 texts of a reseller in a Manila day go. What one business has waiting, or twenty have, holds up nobody else's for long: a round takes one text of each in turn, and the business whose last turn is longest ago is first (decision 26, the review of C: by what waited longest, twenty sign-ups with long queues delayed every other business by an hour or more). When N businesses wait, each has a turn within N / 20 rounds. What is left: new sign-ups go first, once each, and all businesses share 20 texts a round | C-Q1, C-O5, C-O7 |
 | T6 | A reseller's name or note carries CR LF and a header, markup, or an address, into a mail | A mail is built from a kind, numbers, a date and the deployment's own address: no typed text. Plain text only. One recipient, whose stored address must have one `@`, no space and no control character | B-D1, B-N1, B-A1, B-A2 |
 | T7 | A business's name reads as a domain or a link in a text, is not GSM 7, starts with "TEST", or makes the text two credits | `SmsText` keeps letters, digits, spaces and `& ' -` of the name, 30 at most; every text begins with "Order"; the finished text is refused unless it is GSM 7, at most 160 long and free of anything shaped like an address | C-D1, C-O3 |
 | T8 | A mobile number, a member's address or an order link in a log, an error or an answer | The tables hold ids; no view of a text has the number or the words; the two classes that log take numbers and enums; failures of a call carry a kind only; the mock mailer's own log is silenced | B-G1, C-L1, C-X1 |
@@ -105,7 +105,7 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T16 | A message goes out for an event whose transaction rolled back | The row is written by the event's own transaction, with no commit of its own; only the timer sends | A-T1, A-X1 |
 | T17 | A replay of a placement, an acceptance or a report makes a second notification | The replay path returns before the writer | A-E7 |
 | T18 | Two replicas, or two rounds at once, send one message twice | A row is claimed with `FOR UPDATE SKIP LOCKED` and marked in a transaction of its own before the call | B-C1, C-O6 |
-| T19 | A crash between the call and the record; an answer that is unclear | Email: begun again after 10 minutes, so it may double. Text: never begun again; it reads "not known". Only a 2xx with an id and a status that is not failed is "sent" | B-R2, C-O4, C-N1 |
+| T19 | A crash between the call and the record; an answer that is unclear | Email: begun again after 10 minutes, so it may double. Text: never begun again; it reads "not known". Only a 2xx with an id and the status queued, pending or sent is "sent"; failed or refunded is "failed", and any other word reads "not known" | B-R2, C-O4, C-N1 |
 | T20 | The provider is slow or down and an order waits or fails | No request calls a provider but connecting. A deadline on the whole exchange, which ends it: the connection is closed and nothing stays queued; no class that calls out has a transaction; a failed round leaves the API serving | B-R1, B-R3, B-R4, B-X1, C-X1, B-K1 |
 | T21 | A text at night, very late, or of an order that changed meanwhile; to a reseller switched off or blocked since; after disconnecting | Held until 07:00; dropped 18 hours after its event; every condition is read again as it is claimed | C-O2, C-O3 |
 | T22 | county is made to call another host | Both hosts are configuration with a fixed default; no redirect is followed | C-N1 |
@@ -130,7 +130,7 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
   text)`. The number and the id are the quote's for the two answers to a quote, and else the order's. Six constant sentences, e.g. subject "New order 12", text "A reseller placed order 12, for
   delivery on 2027-01-05." then the dashboard's address of the order or quote, then "You get this
   because email is on for you in county. Turn it off: <publicUrl>/notifications". Nothing else varies.
-- `SmsRules` (C): `enum Kind { CONFIRMED, CANCELLED }`; `enum State { PENDING, SENDING, SENT, FAILED,
+- `SmsRules` (C; `ROUND` 20 as well, `SEEN_TO_A_ROUND` 1,000): `enum Kind { CONFIRMED, CANCELLED }`; `enum State { PENDING, SENDING, SENT, FAILED,
   UNKNOWN, SKIPPED }`; `enum Reason { SWITCHED_OFF, BLOCKED, NOT_CONNECTED, OVERTAKEN, EXPIRED, LIMIT,
   NO_NUMBER, REFUSED_TEXT }`; open from 07:00, closed from 21:00, Manila; `dueAt(at)`; `WORTH` 18
   hours; `A_DAY` 6; `KEY` `[A-Za-z0-9]{8,100}`; `SENDER` `[A-Za-z0-9]{1,11}`; `DEADLINE` 8 seconds;
@@ -138,7 +138,8 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 - `SmsText` (C): `confirmed(business, orderNumber, deliveryDate, total)` → "Order 12 from Rosa's
   Bakery is confirmed for delivery on Tue, Jan 5. Total P1,200.00."; `cancelled(business, orderNumber)`
   → "Order 12 from Rosa's Bakery was cancelled by the supplier."; `name(business)`: the kept
-  characters, runs of space made one, 30 at most, "your supplier" when nothing is left;
+  characters (letters that GSM 7 has, such as the ñ, digits, spaces and `& ' -`, without "www"), runs of
+  space made one, 30 at most, "your supplier" when nothing is left;
   `sendable(text)`: GSM 7 basic set, 160 at most, no `[A-Za-z]\.[A-Za-z]`, no `//`, no `www`, no `@`,
   not starting with "test" in any case.
 - `Audit.Action` (C): `SMS_CONNECTED`, `SMS_DISCONNECTED` (settings), `RESELLER_SMS_STARTED`,
@@ -177,8 +178,11 @@ builder changes a file if its test says so.
 - **C, `V39__sms_messages.sql`.** `sms_message (id, tenant_id, reseller_id, order_id, kind VARCHAR(9)
   CHECK, state VARCHAR(8) CHECK, reason VARCHAR(13) NULL CHECK, at, not_before, claimed_at NULL,
   provider_ref VARCHAR(40) NULL, UNIQUE (tenant_id, id), FOREIGN KEY (tenant_id, reseller_id,
-  order_id) → sales_order)`; an index on `(not_before) WHERE state = 'pending'` and on `(tenant_id,
-  id)`. It holds no number and no words.
+  order_id) → sales_order, CHECK (a reason exactly when skipped))`; an index on `(tenant_id, not_before,
+  id) WHERE state = 'pending'`, by which a round takes the next of a business, on `(tenant_id, claimed_at)
+  WHERE claimed_at IS NOT NULL`, by which it finds the last turn of one, and on `(reseller_id, at)`, by
+  which the texts of a day are counted. `claimed_at` is also set when a text is closed unsent. The unique key
+  is the index the list is read by. It holds no number and no words.
 
 ### 3.3 PR A: events and the list (`persistence`, `api`)
 
@@ -254,7 +258,7 @@ builder changes a file if its test says so.
   - `DispatchTimer`: observes `StartupEvent`; one daemon thread of a `ScheduledExecutorService` runs
     each round with a fixed delay of `county.dispatch.every`, catches everything, and tells
     `DispatchLog` when a round failed or left messages unsent; stops on `ShutdownEvent`, after ten
-    seconds at most for the round in hand. It reads no clock. Tests call the rounds themselves.
+    seconds at most for the round in hand (since C the longer of `MAIL_DEADLINE` and `SmsRules.DEADLINE`). It reads no clock. Tests call the rounds themselves.
 - `DispatchLog` (new, the second class that logs): `unsent(Channel, int)`, `broke(Channel)`.
   `NoLoggingTest` lists two files and holds both to numbers and enums.
 - `OwnerNotificationResource` gains `GET` and `PUT /notifications/settings` (`MEMBER`), answering
@@ -272,33 +276,37 @@ builder changes a file if its test says so.
   `account(key)` (`GET /api/v4/account?apikey=`) → accepted, or `SemaphoreFailure` of kind
   `KEY_REFUSED` (401, 403, or a 200 with no numeric `account_id`) or `UNAVAILABLE` (all else).
   `send(key, sender, number, text)` (`POST /api/v4/messages`, a form body; `sendername` only when one
-  is stored) → `Receipt(SENT, ref)` for a 2xx whose first object has a `message_id` of digits and a
+  is stored) → `Outcome(SENT, ref)` for a 2xx whose first object has a `message_id` of digits and a
   status, in any case, of queued, pending or sent; `FAILED` for failed or refunded; `UNKNOWN` for
-  everything else, a refused connection included. Nothing else of the answer is read.
+  everything else, a refused connection and every status that is not 2xx included. Nothing else of the answer is read.
   `county.semaphore.api-url`, default `https://api.semaphore.co`; `%test` a closed port.
 - `SmsConnections` (no transaction): the form of the key and the sender name, then `account(key)`,
-  then `SmsConnectionStore.replace` under the business, for writing, as `OnlineConnectionStore` does:
-  it ends the row in use, erasing its key, and adds one with a new `ref`. `disconnect`. `of(subject)`
-  → `Connection(available, connected, senderName, connectedAt)`. Every `PUT` reads the account.
+  then `SmsConnectionStore.connected` under the business, for writing, as `OnlineConnectionStore` does:
+  it ends the row in use, erasing its key, and adds one with a new `ref`. `disconnect`. `status(subject)`
+  → `Connection(available, connected, senderName, connectedAt)`, not connected also when the stored key
+  does not open. Every `PUT` reads the account.
 - `SecretBox.Purpose` gains `SMS`; the place is the tenant, the `ref` and that purpose.
   `SmsResealing` (new) does for `sms_connection` what `SecretResealing` does for `payment_connection`,
   and `SecretRotation` adds the two counts.
 - `ResellerTexts`: `start(subject, id)`, `stop(subject, id)`: the reseller for writing, the flag, the
   audit entry; one already so changes and records nothing. `Results.Reseller` and `ResellerView` gain
   `sms` (one field each; the lists that build them read it).
-- `SmsQueue`: `confirmed(order, at)`, `cancelled(order, at)`: when the order's reseller has `sms` and
-  the business has a connection, inserts a `pending` row with `not_before = dueAt(at)`. Two reads by
-  key, no lock. Called by `OrderActions.confirm` and `cancelByOwner`, one line each.
-- `SmsOutbox` (`@Transactional` each): `claim(now)` takes a due `pending` row by `FOR UPDATE SKIP
-  LOCKED`. When the window is closed it moves `not_before` to the next 07:00. It closes the row
+- `SmsQueue`: `confirmed(order)`, `cancelled(order)`: when the order's reseller has `sms` and
+  the business has a connection, inserts a `pending` row with `not_before = dueAt(at)`, where `at` is
+  the order's own time of it. One read by key, no lock. Called by `OrderActions.confirm` and `cancelByOwner`, one line each.
+- `SmsOutbox` (`@Transactional` each, and each reads the clock): `waiting()` names the businesses with a
+  due text, the one whose last turn is longest ago first, and before it one that never had any; `claim(tenant)` takes a due `pending` row of one by
+  `FOR UPDATE SKIP LOCKED`. When the window is closed it takes none and changes nothing. It closes the row
   `skipped` with its reason when: the event is older than `WORTH`; the reseller is off or blocked; no
   connection, or its key does not open; a confirmed order is no longer confirmed; `A_DAY` rows of the
   reseller precede it in its Manila day; the stored number has no form; the text is not `sendable`.
+  The reasons are `SmsDue`, a rule of `domain`.
   Else it marks the row `sending` and returns the key, the sender name, the number and the text.
-  `record(id, receipt)` writes `sent` with the id, `failed` or `unknown`. Nothing takes a `sending`
+  `record(id, outcome)` writes `sent` with the id, `failed` or `unknown`. Nothing takes a `sending`
   row again.
-- `SmsRound.run()`: no transaction; up to `ROUND` claims. `DispatchTimer` runs it on a thread of its
-  own, so a dead SMTP server does not hold a text.
+- `SmsRound.run()`: no transaction; up to `ROUND` texts sent and `SEEN_TO_A_ROUND` seen to, one of each
+  business in turn (decision 26).
+  `DispatchTimer` runs it on a thread of its own, so a dead SMTP server does not hold a text.
 - `SmsLists.page(subject, after, limit)`: newest first; a row `sending` reads as unknown. States on
   the wire: `waiting`, `sent`, `failed`, `unknown`, `not_sent` with its reason.
 - `OwnerSmsResource` (new): `GET`, `PUT {apiKey, senderName?}`, `DELETE /settings/sms` and
@@ -308,7 +316,7 @@ builder changes a file if its test says so.
 ### 3.6 Locks (`api/README.md`; ADR 0028, Consequences)
 
 No canonical lock is added to any order path: an event's transaction gains one insert, and a confirm
-or a cancel two reads by key and one insert, after its last lock. `ResellerTexts` takes the reseller
+or a cancel one read by key and one insert, after its last lock. `ResellerTexts` takes the reseller
 alone; `SmsConnectionStore` and `SmsResealing` the business alone. The lock note gains target 6:
 `notification`, `email_delivery` and `sms_message` are taken only by the rounds, one row at a time,
 as the only lock of their transaction, with `SKIP LOCKED`: nothing waits for one. No lock and no
@@ -425,6 +433,9 @@ section 5 names the cycle in which the last of it lands.
 | C-O4 | An unclear answer, a failed one and a row left `sending`: never sent again; the list says unknown, failed, unknown | same | sent again |
 | C-O5 | The 7th text of a reseller in a Manila day is not sent | same | sent |
 | C-O6 | Two rounds at once over one text: one call | `SmsConcurrencyTest` | two calls |
+| C-O7 | The 25 texts of one business leave another's its turn; a round sends 20. Twenty businesses with texts that wait leave the 21st its turn in the next round; one that is closed unsent is a turn and not one of the 20; a round sees to 1,000 | `SmsRoundApiTest`, `SmsTurnsApiTest` | the one's are all sent first, in one round; the same twenty are first again |
+| C-C2 | Two keys connected at once leave one account; a disconnect during a replacement ends the one that replaced; a switch during an edit and a block of the reseller keeps both | `SmsSettingsConcurrencyTest` | passes at once: guards, which fail without the locks of 3.6 |
+| C-K1 | The timer runs the texts on a thread of its own: a round that throws does not end it, a slow mail server holds up no text, a stop waits for the round in hand; one line of the log for a round | `DispatchTimerTest`, `DispatchTimerApiTest`, `SmsRoundApiTest` | no round runs |
 | C-L1 | The owner's list, paged; its JSON has no mobile number and no words of a text | `SmsListApiTest` | 404 |
 | C-X1 | No view, audit change, log record or `toString` has the key; no round and no client has `@Transactional`; `semaphore` imports `domain` and `outbound` only | `SmsStructureTest`, `PackageDependencyTest` | no row |
 | C-I1 | Tenant B reads none of A's connection or texts, cannot switch A's reseller (404), and its event texts nobody of A | `SmsIsolationTest` | 404 where the owner of A should get 200: no operation |
@@ -453,8 +464,8 @@ or a green body that says there is nothing to clean. A PR ends with `docs:`.
   B-C1; B-G1; B-K1; B-I1; B-Z1 with B-X1; B-H1. Of its review: B-T1; B-R3 with B-R4; B-A2; B-L2.
   `docs:` `AGENTS.md`, `api/README.md`, `deploy/README.md`, the playbook.
 - **C.** `refactor: BoundedBody moves to outbound`; C-D1; C-D2; C-N1 (send); C-N1 (account); C-M1;
-  C-C1 with C-S1; C-V1; C-U1; C-W1; C-Q1; C-O1; C-O2; C-O3; C-O4; C-O5; C-O6; C-L1; C-I1; C-Z1 with
-  C-X1. `docs:` as B.
+  C-C1 with C-S1; C-V1; C-U1; C-W1; C-Q1; C-O1; C-O2; C-O3; C-O4; C-O5; C-O6; C-O7; C-L1 with C-I1;
+  C-K1; C-Z1 with C-X1. Of its review: C-O7 again, twice; C-C2. `docs:` as B.
 - **D.** D-W1; D-W2; the page; the shell's link; D-E1. **E.** E-W1; Settings; the reseller's row; the
   list; E-E1.
 
@@ -487,7 +498,8 @@ None of these is Jason's own answer. ADR 0028 records them.
 16. **The first 6 texts of a reseller in a day go.** Overrule by the constant.
 17. **Only the owner turns a reseller's texts on; any member turns them off.** PD5 and PD8.
 18. **The owner sees each text's state and never its number or words.**
-19. **A wrong key or no credit shows as failed texts; no state, no balance, no second read.**
+19. **A wrong key or no credit shows as texts that failed or are not known; no state, no balance, no
+    second read.** Semaphore does not say what a refusal looks like, so what is not 2xx is not known.
 20. **One key for the business, not for a branch; a text names the business.** As ADR 0027.
 21. **One ADR for email and texts.** Its Part C is the SMS ADR.
 22. **Five pull requests and six migrations.**
@@ -508,7 +520,19 @@ None of these is Jason's own answer. ADR 0028 records them.
     So one link can put 10 events times the members with email on, in a day, before a later email of
     another business: with ten such members 100 emails, or five rounds. That is accepted, because it is
     minutes against the 24 hours an email is tried. Overrule by the constants, or by taking the
-    businesses in turn, which is the next step if the wait is ever felt.
+    businesses in turn, which is the next step if the wait is ever felt. The 10 events are for each
+    reseller: a business is bounded only by 10 times its links times its members with email on, and all
+    businesses share the quota of the mail provider. A limit for each business is SF8 of the playbook.
+26. **The businesses take turns in a round of texts** (build of C, changed by its review). A round sends
+    20, one of each business in turn. The business whose last turn is longest ago is first, and before it
+    one that never had any. The plan bounded the round and did not say whose texts are in it. Oldest first
+    over all would let a long queue of one business hold up every other's, and beginning with the business
+    that has waited longest, as it was built first, let twenty of them do the same: they were first in
+    every round until they had nothing left. Now each of N businesses that wait has a turn within N / 20
+    rounds. A turn is a text that a round took, also one that it closed unsent, so that a business that
+    never sends is not first for ever; only those that are sent count among the 20, and a round sees to
+    1,000 of both. Two things stay: businesses that are new go before all others, once each, and all
+    share 20 texts a round, 30 seconds apart. Overrule by the constants, or by going by time alone.
 
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 
@@ -534,7 +558,7 @@ None of these is Jason's own answer. ADR 0028 records them.
    data, and ships 4.5.38 all the same (3.4). CVE-2026-102471 (header values) was fixed before 4.5.36.
 3. Answered by PR B: a `@Transactional` bean called from a thread of our own needs no request context
    (`EmailConcurrencyTest`, `DispatchTimerApiTest`).
-4. The lock arguments of the six migrations: read, not run, until the `M` tests.
+4. Answered by the `M` tests of A, B and C: the lock arguments of the six migrations hold.
 5. The research note's prices and free tiers, read once on 2027-01-01.
 
 ### 6.4 Open for Jason (does not block)

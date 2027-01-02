@@ -80,6 +80,8 @@ final class AuditTable {
     rows.put("POST resellers/{id}/block", List.of(Action.RESELLER_BLOCKED));
     rows.put("POST resellers/{id}/unblock", List.of(Action.RESELLER_UNBLOCKED));
     rows.put("POST resellers/{id}/reissue-link", List.of(Action.RESELLER_LINK_REISSUED));
+    rows.put("POST resellers/{id}/sms/start", List.of(Action.RESELLER_SMS_STARTED));
+    rows.put("POST resellers/{id}/sms/stop", List.of(Action.RESELLER_SMS_STOPPED));
     rows.put("PUT resellers/{id}/delivery-days", List.of(Action.RESELLER_DELIVERY_DAYS_CHANGED));
     rows.put("PUT settings", List.of(Action.SETTINGS_CHANGED));
     rows.put("POST branches", List.of(Action.BRANCH_CREATED));
@@ -88,6 +90,8 @@ final class AuditTable {
     rows.put("PUT settings/order-window", List.of(Action.ORDER_WINDOW_CHANGED));
     rows.put("PUT settings/online-payments", List.of(Action.ONLINE_PAYMENTS_CONNECTED));
     rows.put("DELETE settings/online-payments", List.of(Action.ONLINE_PAYMENTS_DISCONNECTED));
+    rows.put("PUT settings/sms", List.of(Action.SMS_CONNECTED));
+    rows.put("DELETE settings/sms", List.of(Action.SMS_DISCONNECTED));
     rows.put("PUT settings/delivery-calendar/cutoffs", List.of(Action.DAY_CUTOFFS_CHANGED));
     rows.put(
         "PUT settings/delivery-calendar/blackouts/{date}", List.of(Action.DELIVERY_BLACKOUT_SET));

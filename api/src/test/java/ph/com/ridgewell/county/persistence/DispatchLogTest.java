@@ -19,10 +19,12 @@ class DispatchLogTest {
     try (var captured = new CapturedLog(DispatchLog.class)) {
       log.unsent(Channel.EMAIL, 3);
       log.broke(Channel.EMAIL);
+      log.unsent(Channel.SMS, 2);
       assertEquals(
           List.of(
               "WARN Notifications by EMAIL: 3 were not sent in this round",
-              "ERROR Notifications by EMAIL: a round broke off"),
+              "ERROR Notifications by EMAIL: a round broke off",
+              "WARN Notifications by SMS: 2 were not sent in this round"),
           captured.lines());
     }
   }

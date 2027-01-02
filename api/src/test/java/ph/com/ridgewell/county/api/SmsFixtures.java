@@ -1,0 +1,31 @@
+package ph.com.ridgewell.county.api;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+
+/** The Semaphore connections and the texts of a business as stored (plan PI19, C). */
+final class SmsFixtures {
+  private SmsFixtures() {}
+
+  /** A connection by these columns in turn: the business, its ref, the sealed key and its end. */
+  static final String CONNECTION =
+      "INSERT INTO sms_connection(tenant_id,ref,key_sealed,sender_name,connected_at,ended_at)"
+          + " VALUES (?,?,?,'ROSA',now(),?::timestamptz)";
+
+  /** A text by these columns in turn: the business, reseller, order, kind, state and reason. */
+  static final String MESSAGE =
+      "INSERT INTO sms_message(tenant_id,reseller_id,order_id,kind,state,reason,at,not_before)"
+          + " VALUES (?,?,?,?,?,?,now(),now())";
+
+  /** The connections of a business, oldest first, with every column. */
+  static List<Map<String, Object>> connections(Connection c, long tenant) throws SQLException {
+    return TestSql.rows(c, "SELECT * FROM sms_connection WHERE tenant_id = ? ORDER BY id", tenant);
+  }
+
+  /** The texts of a business, oldest first, with every column. */
+  static List<Map<String, Object>> messages(Connection c, long tenant) throws SQLException {
+    return TestSql.rows(c, "SELECT * FROM sms_message WHERE tenant_id = ? ORDER BY id", tenant);
+  }
+}

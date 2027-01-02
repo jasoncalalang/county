@@ -20,12 +20,16 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
+import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /** A deployment that was given no sealing key (plan PI17, A-U1, T12). */
 @QuarkusTest
 @TestProfile(OnlineUnavailableApiTest.NoSealingKey.class)
 class OnlineUnavailableApiTest {
-  /** The variable set to nothing, which is how a deployment without it reads. */
+  /**
+   * The variable set to nothing, which is how a deployment without it reads. SmsUnavailableApiTest
+   * runs in it too: each profile is one more application in memory.
+   */
   public static class NoSealingKey implements QuarkusTestProfile {
     @Override
     public boolean disableGlobalTestResources() {
@@ -34,7 +38,9 @@ class OnlineUnavailableApiTest {
 
     @Override
     public List<TestResourceEntry> testResources() {
-      return List.of(new TestResourceEntry(FakePayMongo.class, Map.of("county.secrets-key", "")));
+      return List.of(
+          new TestResourceEntry(FakePayMongo.class, Map.of("county.secrets-key", "")),
+          new TestResourceEntry(FakeSemaphore.class));
     }
   }
 

@@ -9,7 +9,6 @@ import static ph.com.ridgewell.county.semaphore.FakeSemaphore.key;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
@@ -18,29 +17,13 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
-import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /** A deployment that was given no sealing key (plan PI19, C-U1). */
 @QuarkusTest
-@TestProfile(SmsUnavailableApiTest.NoSealingKey.class)
+@TestProfile(OnlineUnavailableApiTest.NoSealingKey.class)
 class SmsUnavailableApiTest {
-  public static class NoSealingKey implements QuarkusTestProfile {
-    @Override
-    public boolean disableGlobalTestResources() {
-      return true;
-    }
-
-    @Override
-    public List<TestResourceEntry> testResources() {
-      return List.of(
-          new TestResourceEntry(FakePayMongo.class, Map.of("county.secrets-key", "")),
-          new TestResourceEntry(FakeSemaphore.class));
-    }
-  }
-
   FakeSemaphore semaphore;
   @Inject AgroalDataSource source;
 

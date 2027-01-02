@@ -439,6 +439,9 @@ It can also mean that a value of the Secret ends in a line break, as one made wi
 "Notifications by EMAIL: a round broke off" is a fault of county's or of the database, or the pod was stopped in the middle of a round, as at a deploy: what was in hand is taken up again after 10 minutes.
 Two more lines are not county's own. "STARTTLS required but not supported by server" is from the library that talks to the server, and says what it says: this port offers no STARTTLS. An "Undeploy failed" with "No CDI container is available" and a stack trace can come as a pod stops in the middle of a send. It harms nothing: that email is taken up again as well.
 
+**Releasing the limit of 100 a day, and rolling it back.** It came after email itself, in a release with no migration, so no statement is needed either way. The release before has no such limit: its pods make email past it while they still serve, and the new pods count those emails too.
+**Do not roll back past this release to one that sends email while email is set up where strangers can sign up:** nothing would bound a business's email again, and nothing says so. If you have to, release the older image with `helm upgrade` and `secrets.mail` empty, not with `helm rollback`, which brings back the values of that time as well.
+
 ### Texts to resellers
 
 An owner can connect the business's own Semaphore account once the API has the sealing key of online payments: set `secrets.payments` as under "Online payments" above, also where nobody pays online. There is nothing else to set, and no account of the deployment's: each business pays Semaphore for its texts. Without the key the API says that texts are not available.

@@ -42,7 +42,7 @@ that signed up; the owner of another tenant; an anonymous caller, who reaches no
 | A2 | One link, in a business where many have email on, uses up the day and so silences the email about everybody else's orders | One reseller's events make at most 50 of the 100, or the emails of its first event if those are more (51 at most) | 8, 9 |
 | A3 | Another business's emails count against mine, or its full day stops mine | The count is by `tenant_id` and reseller of the event's own row; nothing of it comes from a request | 7 |
 | A4 | A member turns email off and on, or an email is tried again, to free room or to count twice | One row of `email_delivery` counts once, whatever its state and however often it was tried; an event is seen to once | 4 |
-| A5 | Two pods see to events of one business in the same moment | No lock. Each other pod can add the emails of one event (section 3, rule 6) | 6 |
+| A5 | Two pods see to events of one business in the same moment | No lock. Each other pod can add the emails of one event (section 3, rule 6) | 6, 10 |
 | A6 | What is dropped is told to somebody: a log line for each, a failing round, an answer | Nothing is told: the event is closed as seen to, the round counts it as nothing unsent, `DispatchLog` gets no method | 2, `NoLoggingTest` as it is |
 | A7 | A link times its events around midnight for a second day's worth | The day is the Manila day of the event's own `at`, which the server's clock wrote | 5 |
 
@@ -95,7 +95,8 @@ joins the emails to it. It walks a business's notifications by `(tenant_id, id)`
 today does, once for each event, so it adds no walk. That walk grows with the years: it is SF7, which
 stays P3, and whose index would take a lock on `notification` against every placement. So no lock
 argument is needed. **Version skew:** nothing stored changes. While pods of both releases run, an old
-one makes email without the ceiling; the new ones count those rows too. A rollback needs no statement.
+one makes email without the ceiling; the new ones count those rows too. A rollback needs no statement,
+but it takes the ceiling away, which `deploy/README.md` says.
 
 ### Lock targets and OpenAPI
 
@@ -120,6 +121,7 @@ writes events that were seen to and their emails in a given state. Tests run at 
 | 7 | `EmailCeilingApiTest.aBusinessAtItsCeilingLeavesAnothersEmailGoing` | One business has 100; another's event makes email | Guard: passes when written. Mutation for the commit body: count without `tenant_id`, then 0 emails |
 | 8 | `NotificationRulesTest.oneResellersEventsMakeAtMostHalf` | Of the reseller 40 made and 10 wanting: yes. 41 and 10: no. None made and 51 wanting: yes. 51 and 51: no | `makesEmail` answers yes (assertion) |
 | 9 | `EmailCeilingApiTest.oneLinkCannotUseUpTheDayOfItsBusiness` | Ten members want it; one link places and cancels six times, then another reseller's order is placed: 60 emails, 10 of them of the other's | 100 emails, none of the other's |
+| 10 | `EmailConcurrencyTest.anotherRoundAddsAtMostTheEmailsOfOneEventToAResellersHalf` | As 6, of a reseller who made 48 of the 50: never more than 52 | Guard, added after the final review. Mutation for the commit body: no reseller's half, then 54 |
 
 The suite as it is (`EmailLimitApiTest`, `EmailRoundApiTest`, `EmailConcurrencyTest`) is the
 regression test of the 10 events, and no test of it changes.

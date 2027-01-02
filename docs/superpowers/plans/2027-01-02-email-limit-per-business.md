@@ -29,8 +29,9 @@ Out (not traceable to SF8 or ADR 0028):
 
 ## 2. Threat model
 
-**Assets.** The quota of the one mail provider, which all businesses share; a member's mailbox; the
-email a business gets about its other resellers. **Entry points.** None is new: an event is written by
+**Assets.** The quota of the one mail provider, which all businesses share, and which it counts by a day
+of its own and not Manila's (decision 2); a member's mailbox; the email a business gets about its other
+resellers. **Entry points.** None is new: an event is written by
 an act of a link or a payer (six kinds), and a member's switch decides who gets it. The fan-out runs on
 a timer and takes no request. **Actors.** A reseller holding a link; an owner, who may be a stranger
 that signed up; the owner of another tenant; an anonymous caller, who reaches none of this.
@@ -49,7 +50,8 @@ that signed up; the owner of another tenant; an anonymous caller, who reaches no
 day of each: nothing here bounds the deployment. (b) Two resellers together can use up a business's day.
 (c) A5's surplus. (d) Found in the build: where all 51 members a business can have want email, one
 event makes 51, a second would pass 100, and so one link still uses up that day (rules 3 to 5 as they
-are, accepted under decision 3; with 50 members or fewer another reseller's event always fits beside it).
+are, accepted under decision 3). With 50 members or fewer another reseller's event fits beside one
+link's with one pod; two that meet can give one link two events' worth (A5), and then it may not.
 
 ## 3. Design
 
@@ -143,8 +145,8 @@ Checks on the last commit: the full API build on a fresh schema. `web/` is not t
 - `deploy/README.md`, Email to members, "How many emails that can be": the ceiling, and what is not
   closed (section 2). "Keep `api.replicas` at 3 or fewer": a deploy in the day adds a pod for a moment.
 - `docs/agent-playbook.md`: row SF8 built and under review; row SF7 says that the counts of
-  `EmailDays` walk the same way; row PI19 reads "A, B and C merged, D and E (screens) wait for the
-  restyling (#76)"; the decisions of section 6 join the register, as Claude's.
+  `EmailDays` walk the same way; row PI19 reads "A, B and C merged, D and E (screens) not started;
+  the restyling they waited for (#76) is merged"; the decisions of section 6 join the register, as Claude's.
 - `docs/superpowers/plans/2027-01-01-notifications.md`, T4 and decision 25: one sentence that SF8 is
   this plan.
 - Javadoc of `PaymentConnection.sealed`: drop ", and for no value" (left over from PI19 C).
@@ -159,7 +161,10 @@ this point moving forward"), not by Jason. He can overrule each.
 2. **100 a business and day, a constant.** Free plans of mail providers give 100 to 300 a day, and a
    per-tenant daily cap that stops and starts again the next day is what other products do (read on
    2027-01-02: Jira Cloud Free, 100 a day for a site). With two members wanting it that is 50 events a
-   day. Overrule by the constant.
+   day. The limit is for the Manila day of the event, while a provider counts by its own day and an
+   email is tried for 24 hours. So one business can send 200 in one day of the provider, and 300 after
+   a day in which the server took nothing; `deploy/README.md` says to choose a plan by that. Overrule
+   by the constant.
 3. **One reseller at most 50, or its first event.** Without it the ceiling would hand one link, in a
    business where ten want email, the power to silence a whole day. Two links together still can.
    Overrule by the constant, or by dropping rule 4.

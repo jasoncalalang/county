@@ -40,11 +40,15 @@ PD8 ask for. Where this plan and the ADR differ, the ADR is right.
 | A | `pi19-notifications-a` | The events and a member's list, count and read mark, in the API | V34, V35 | about 12 |
 | B | `pi19-notifications-b` | Email: the switch, the outbox, the timer, SMTP settings, in the API and the chart | V36 | about 16 |
 | C | `pi19-notifications-c` | Texts: the Semaphore connection, a reseller's switch, sending, the owner's list, in the API | V37, V38, V39 | about 20 |
-| D | `pi19-notifications-d` | Screens of A and B | none | about 5 |
-| E | `pi19-notifications-e` | Screens of C | none | about 5 |
+| D | `pi19-notifications-d` | Screens of A and B | none | 6, and 1 refactor |
+| E | `pi19-notifications-e` | Screens of C | none | 5, and 1 refactor |
 
-D is never released before B, E never before C. D and E touch the shell, Settings and the reseller's
-row, which are being restyled: build them last, on `main` as it then is.
+D is never released before B, E never before C. A, B and C are merged (county #77 to #79), and so are
+the daily limit of email (SF8, #80) and the restyling of the web app (#76). **D and E were planned
+again on 2027-01-02 against `main` at `dff92c8`**: section 3.8, rows T27 to T40, the tests of D and E
+in section 4, their sequences in section 5 and decisions 27 to 44 replace the few lines this plan had
+for them. The web code was read, not built. D and E change `web/` and `docs/` only: no migration, no
+change to the contract, no API code. E starts from `main` once D is merged.
 
 ## 1. Scope and non-goals
 
@@ -70,6 +74,14 @@ placement, a delivery or a payment; promotion of any kind; reading a text's stat
 credit; retrying a text; a second gateway or an abstraction over gateways; a sender name or key for
 each branch; switching texts off when a mobile number is edited; deleting old rows; an operation under
 a reseller's link; `quarkus-scheduler`; rate limiting in the API; feature flags.
+
+D and E show what A, B and C serve and add nothing to it. Non-goals of the screens: a mark for one
+notification, or "unread" again; a filter by kind, branch or reseller; a sound, a toast, a changed tab
+title or a browser notification for a new one; a count of how many of the day's 100 emails are used; a
+place to type an email address; an email setting of another member; Semaphore's credit, a check of the
+sender name, a test text; the number or the words of a text; a text's state on its order's page; a
+switch for many resellers at once; a new colour, icon or component library; any change to the order
+page of a reseller.
 
 ## 2. Threat model
 
@@ -113,6 +125,28 @@ SMTP. C: `GET`, `PUT`, `DELETE /settings/sms`, `POST /resellers/{id}/sms/start` 
 | T24 | A mail without TLS; an SMTP password in the repository or a value of the chart | `MailServer` requires STARTTLS in code, and a certificate of this host that the machine trusts: else neither the login nor an address is told; the chart names a Secret made outside it | B-R1, B-T1, B-H1 |
 | T25 | The release before runs on the new schema, or a migration deadlocks with a request | Expand-only; each file names one busy table | A-M1, B-M1, C-M1 |
 | T26 | Old events are mailed when B is first released, or when SMTP is first set | An event older than 24 hours makes no email; without SMTP a row is closed unsent | B-U1, B-R1 |
+
+**What the screens add (D and E).** New entry points: the page `/notifications`, the count in the
+navigation, the section "Text messages" of Settings, the page `/settings/texts`, and two buttons on a
+reseller's row. The browser holds, for a moment, the Semaphore key that an owner types. The API
+decides every right; a screen that hides a button is a courtesy, never the control.
+
+| # | Abuse case | Control | Tests |
+|---|---|---|---|
+| T27 | A reseller's name made of markup or script runs in a member's browser: in the list, a dialog's title, a toast | React renders it as text; no file sets inner HTML (`structure.test.ts`, which reads the new files too); the sentence is built as strings, never as HTML | D-W3, D-E2, E-W2, E-E2 |
+| T28 | An address in the list is made from data and leads out of the dashboard | An address is `/orders/<id>` or `/quotes/<id>`, and only when the id is a whole number above 0; else the row has no link | D-W3 |
+| T29 | The member's email address gets into an address bar, a tab's title, a request's address, a toast or the console | It is rendered as text in one place, from the shell's own read of `/me`; no function of `web/lib` takes it but `emailSwitch`, which returns sentences | D-W5, D-E4 |
+| T30 | A signed-out visitor opens `/notifications` or `/settings/texts` and sees the dashboard's frame | `proxy.ts` lists both, in `DASHBOARD` and in the matcher | D-W6, E-W4 |
+| T31 | "Mark all as read" marks what the member never saw | It sends the id of the newest row on the screen, never the count and never a number of its own | D-W4, D-E3 |
+| T32 | A double press, or two answers out of order, on the mark, the switch, Connect, Turn on or Stop | Each control is disabled until its answer came; the mark, start and stop are safe to repeat in the API | D-E3, D-E4, E-E1, E-E2 |
+| T33 | A removed staff member keeps reading the list, or a member of another business sees a row or the count | The API answers 404 and nothing; the shell sends who has no business to set-up at its next poll; the real stack shows a second business nothing | D-E6, D-R1 |
+| T34 | The Semaphore key stays in the page: in React state, a field, an address, storage, a message or the console | An uncontrolled field of type password, read once at the press; emptied after every answer and when the page is left; no function returns or repeats what was typed; it travels only in the body of `PUT /settings/sms` | E-W1, E-E1 |
+| T35 | A staff member opens "Text messages", reads the list of texts or turns a reseller's texts on | Settings and `/settings/texts` are inside `OwnerOnly`, which mounts nothing and so asks nothing; "Turn on texts" is not rendered for staff; the API answers 403 whatever a screen shows | E-W2, E-W4, E-E4, E-R1 |
+| T36 | Texts are turned on for the wrong person, or an owner does not know that it costs money | The dialog names the reseller and the number the texts go to, and says who pays | E-E2 |
+| T37 | An owner reads "Sent" as "arrived", or "Not known" as "failed", and confirms again or blames the reseller | The words of 3.8.3, exact in a test: sent means Semaphore took it; not known says that the reseller may or may not have it and that it is not sent again | E-W3, E-E3 |
+| T38 | The list of texts shows a mobile number or the words of a text | The API sends neither; the screen has no column for them; the fake sends the fields of the contract and no other | E-E3, E-R1 |
+| T39 | An owner of another business reads these texts or switches this reseller | 404 from the API; the real stack shows the second owner an empty list and a 404 | E-R1 |
+| T40 | A key that looks real in the repository, or a test that calls Semaphore | The specs make a key in code for each run; the stand-in listens on 127.0.0.1 and the API of that run is pointed at it | E-R1 |
 
 ## 3. Design
 
@@ -331,17 +365,318 @@ their actions (C). `AGENTS.md`: B rewrites the sentence on the stored email and 
 
 ### 3.8 Web (D and E; logic in `web/lib`, pages only wire and render)
 
-- D: `lib/dashboard/notifications.ts`: the sentence and the address for each kind, "99+", the newest
-  id to mark, the switch's states. `notifications/page.tsx`: the list by `useLoad` and `load-more`,
-  "Mark all as read", and "Email me" with the address from `GET /me` or "Email is not set up on this
-  server". The shell gains one link with the count, read in the poll it already has.
-  `web/e2e/fake-notifications.mjs`; `web/e2e-real/notifications.spec.ts`, which has no SMTP and so
-  sees "not set up".
-- E: `lib/dashboard/sms.ts`: the form's checks, what each state and reason says. "Text messages" on
-  Settings (owner): connect, replace, disconnect, and the list. A reseller's row: "Texts on" for the
-  owner, "Stop texts" for every member. `web/e2e/fake-sms.mjs`; `web/e2e-real/semaphore-fake.mjs` and
-  `sms.spec.ts`.
-- Names typed by a reseller are rendered as text by React; no `dangerouslySetInnerHTML`.
+Follows the UI design spec, sections 3 to 5, 9 and 10: green for the one main action, links, the
+current page and what is on; every other action ink and underlined; sentence case; control edges
+`--border-control`; no tape, no icon, no new colour. Words on a screen are short sentences that name
+who acts ("county", "Semaphore", "you"). A name that a reseller typed is rendered as text by React.
+Every member means owner and staff alike.
+
+#### 3.8.1 What the API gives, what it lacks, and what the screen does without
+
+| The API lacks | The screen |
+|---|---|
+| A mark for one notification, or "unread" again (decision 3) | One button marks everything on the screen; opening a row marks nothing |
+| A count above 100 | "99+" |
+| The address in `GET /notifications/settings` | The shell already reads `GET /me`, whose `user.email` is the same stored address |
+| Whether an event made email, and how many of the day's 100 are used (SF8) | The limit is said in words beside the switch |
+| The amount or the delivery date of a notification | The row links to the order or quote, which has them |
+| A 404 that tells an older API from a removed member | Both read "not available yet"; the shell moves a removed member to set-up at its next poll |
+| Never connected, or a stored key that no longer opens: `SmsView.connected` is false for both | One sentence covers both (3.8.3) |
+| The connection, for staff (403) | A reseller's row says nothing of the account; the owner's dialog says it in fixed words |
+| A text queued while no account is connected: the API makes none | Settings and the dialog say that nothing goes out until an account is connected; such an order has no row in the list |
+| When a waiting text will go (`not_before`) | "Waiting" says the rule, not a time |
+| Texts by order or by reseller; Semaphore's credit; a check of the sender name | One list, newest first; the notes say what county cannot check |
+| A clock that a browser test can set on the real stack | E-R1 asserts by the hour in Manila (decision 43) |
+
+None of these is asked of the API in D or E.
+
+#### 3.8.2 PR D: the list, the count and the email switch
+
+**Where, and why.** "Notifications" is the second link of the navigation, after Orders, in the group
+of the day's work, so staff have it. Second, because below 900 px the links are one row that scrolls
+and only the first three are in view on the page a member lands on. The count sits on the link as the
+count of Orders does. The email switch is on the same page, above the list: every email ends with
+"Turn it off: <address>/notifications", which PR B fixed, so the switch has to be in view there on a
+phone without scrolling. One page, `/notifications`, no tabs.
+
+**Who sees what.** Every member sees the same link, count, list and button. The switch and the address
+are the member's own. Nothing on this screen is for the owner only.
+
+**The navigation.** Link text "Notifications". With unread ones it carries the pill of `ui.count`
+("3"; "99+" from 100) and `aria-label` "Notifications, 3 unread" or "Notifications, more than 99
+unread". With none it has no pill and no label. The count is read when the dashboard opens, in the
+shell's poll every 30 seconds, and after "Mark all as read". A change is not announced: the link is in
+no live region, no toast is made, and the tab's title stays "Notifications, county"
+(`notifications/layout.tsx`). A read that fails keeps the number it had.
+
+**The page**, top to bottom:
+
+1. `h1` "Notifications"; on the right a secondary button **Mark all as read**, rendered only while
+   the newest row is unread. While its answer is awaited it is disabled. Then every "New" goes, the
+   count goes, the toast says "All marked as read" and focus moves to the `h1`, because the button
+   is gone. A refusal changes nothing and toasts "Could not save, try again".
+2. A section with `aria-label` "Email", a card:
+   - the switch (`input type="checkbox" role="switch"` in a `label` of `ui.toggle`, as on Products)
+     "Email me about new notifications", then "On" or "Off" outside the label and hidden from a
+     screen reader, which hears the switch's own state. The two lines below describe it
+     (`aria-describedby`).
+   - `small`, one of: "Emails go to luz@example.com, the Google account you sign in with." or, with
+     no stored address, "county has no email address for you, so no email can reach you. It takes
+     the address from Google when you sign in."
+   - `small`: "At most 100 emails a day go out for the whole business. Everything always shows in
+     this list."
+   - Email not set up and the switch off: the switch is disabled and the two lines give way to
+     "Email is not set up on this server, so it cannot be turned on." Not set up and still on: the
+     switch works, to turn it off, over "Email is not set up on this server, so nothing is sent."
+   - The switch shows what the API last said. A press disables it until the answer came, then it
+     shows the answer. A refusal leaves it as it was and says below, in `ui.fieldError` with
+     `role="alert"`: the API's own sentence for a 503 ("Email is not set up on this server"), after
+     which the setting is read again, else "Could not save, try again". A 401 says nothing.
+   - Before the first answer: "Loading…" (`role="status"`). If it fails: "Could not load your email
+     setting, try again". From an API without it (404): "Email is not available yet. Reload and try
+     again."
+3. The list, by `useRows` at `/notifications`, polled every 30 seconds, 50 rows and **Load more**.
+   From 900 px a table with `th scope="col"`: "What happened", "When", and "Branch" only when the
+   business has more than one (`showBranches`). Each row: the badge "New" when unread (the colours
+   of `ui.count`; the word carries it), then one sentence with one link:
+
+   | Kind | Sentence (the link in brackets) | Leads to |
+   |---|---|---|
+   | `order_placed` | Aling Rosa placed [order #12] | `/orders/<orderId>` |
+   | `order_cancelled` | Aling Rosa cancelled [order #12] | `/orders/<orderId>` |
+   | `quote_accepted` | Aling Rosa accepted quote #Q3, now [order #12] | `/orders/<orderId>` |
+   | `quote_declined` | Aling Rosa declined [quote #Q3] | `/quotes/<quoteId>` |
+   | `discrepancy_reported` | Aling Rosa reported a problem with the delivery of [order #12] | `/orders/<orderId>` |
+   | `paid_online` | An online payment came in for [order #12] of Aling Rosa | `/orders/<orderId>` |
+   | any other, from a newer API | Something new happened on [order #12], or on [quote #Q3], or "Something new happened. Reload to see it." | as above, or none |
+
+   "When" is `formatShortMoment` ("Sat, 2 Jan 09:12"): a row can be 30 days old, so a weekday alone
+   would mislead. Under the list, `small`: "Notifications stay here for 30 days." Then the freshness
+   line of every polled list.
+4. Empty: `h2` "No notifications yet", then "When a reseller places or cancels an order, answers a
+   quote or reports a delivery, or a payment comes in online, it shows here." No button: nothing is
+   to be done.
+5. First load: the three grey rows, heard as "Loading". If the first read fails, in their place
+   (`role="status"`): "Could not load notifications, try again", or for a 404 "Notifications are not
+   available yet. Reload and try again." No toast, or a poll would repeat it every 30 seconds. A
+   later poll that fails keeps the rows, and the freshness line turns to "Could not refresh,
+   retrying" after two.
+
+**At 390 px.** The link is in view on Orders, with its pill. The button is full width under the title.
+The card is the switch's row and two lines, so the first notification is in view under it. The list is
+cards: the sentence and "New" on the first line, "Sat, 2 Jan 09:12 · Cebu" in `small` on the second.
+A long address wraps (`overflow-wrap: anywhere`); nothing scrolls sideways. The switch's row and every
+link are 44 px tall.
+
+**Keyboard and screen reader.** Order of focus: skip link, navigation, the button, the switch, the
+links of the rows, Load more. Space turns the switch; it is announced as a switch, on or off, with its
+two lines. "New" is text before the sentence, so a row reads "New, Aling Rosa placed order #12". The
+link's text names what it opens. Nothing is told by colour alone and nothing moves.
+
+**In front of an older API.** `GET /notifications/count` 404: the link shows without a number.
+The page says "not available yet" in the place of the list and in the card. The other screens are as
+they were. Nothing toasts.
+
+**Files.**
+
+- `lib/api-types.ts`: `NotificationKind`, `NotificationView`, `NotificationCountView`,
+  `NotificationSettingView`, as the contract has them.
+- `lib/dashboard/notifications.ts` (new):
+  - `notificationLine(n: NotificationView): { before: string; link: { text: string; href: string } | null; after: string }`
+  - `unreadShown(unread: number): string` and `unreadSpoken(unread: number): string`
+  - `readUnread(get: Get): Promise<number | null>`: null for a 404 and for a body without a number
+  - `markUpTo(rows: Pick<NotificationView, "id" | "unread">[]): number | null`: the first row's id
+    when it is unread
+  - `markedRead<T extends Pick<NotificationView, "id" | "unread">>(rows: T[], upTo: number): T[]`
+  - `markRead(api: Pick<Verbs, "post">, upTo: number): Promise<{ kind: "marked" } | { kind: "refused"; message: string | null }>`
+  - `listFailure(error: unknown): string | null`: null for a 401
+- `lib/dashboard/notification-email.ts` (new):
+  - `readEmailSetting(get: Get): Promise<NotificationSettingView>`: throws on a body without both
+  - `emailSwitch(setting: NotificationSettingView, address: string | null): { checked: boolean; disabled: boolean; notes: string[] }`
+  - `saveEmail(api: Pick<Verbs, "put">, email: boolean): Promise<{ kind: "saved"; setting: NotificationSettingView } | { kind: "refused"; message: string | null; readAgain: boolean }>`
+  - `emailFailure(error: unknown): string | null`
+- `lib/dashboard/nav-counts.ts` (new): `interface NavCounts { placed: number; unread: number | null }`;
+  `navCount(href: string, counts: NavCounts): { shown: string; spoken: string } | null`, which keeps
+  "Orders, 3 to confirm" as it is.
+- `lib/dashboard/roles.ts`: one line of `NAV`, `{ href: "/notifications", label: "Notifications",
+  group: "work" }`, after Orders.
+- **Split instead of grown:** `shell.tsx` (191 lines) loses the counts to
+  `_components/use-nav-counts.ts` (`useNavCounts(api): { counts: NavCounts; refreshPlaced: () => void;
+  refreshUnread: () => void; refresh: () => void }`) in a `refactor:` commit before the first cycle;
+  `dashboard-nav.tsx` takes `counts` in the place of `placed` and asks `navCount`. `ShellValue` gains
+  `refreshUnread` and `email: string | null`, the address of the `/me` it already reads.
+- `app/(dashboard)/notifications/layout.tsx` (title "Notifications"), `page.tsx` (wires the three
+  parts), `_components/notification-rows.tsx` (table and cards), `_components/email-switch.tsx`.
+- `proxy.ts`: `/notifications` in `DASHBOARD` and in the matcher.
+- `web/e2e/fake-notifications.mjs` (new): the five operations over the fake's records, a row written
+  by each of the six events of the fake, and the hook `POST /__notifications` (`{ emailAvailable,
+  failSettings, failRead }`). Under `/__legacy` all five are 404. `fake-api.mjs` gains its wiring only.
+
+#### 3.8.3 PR E: texts
+
+**Where, and why.** Three places, by who acts there.
+
+- The account is a section of Settings, "Text messages", after "Online payments": it is typed once,
+  by the owner, where the other account of the business is.
+- The list of texts is a page of its own, `/settings/texts`, reached from that section. Settings is
+  480 px wide and a table of five columns needs the whole width. It has no link in the navigation,
+  which has twelve; "Settings" stays the current link while it is open.
+- A reseller's switch is on the reseller's row of Resellers, where blocking is, because a reseller
+  asks whoever they reach and that person is looking at the row.
+
+**Who sees what.**
+
+| | Owner | Staff |
+|---|---|---|
+| "Text messages" on Settings; `/settings/texts` | yes | "Only the owner can open this page", as every page inside `OwnerOnly` |
+| "Texts on" under a reseller's name | yes | yes |
+| "Turn on texts" | yes, when they are off | not rendered |
+| "Stop texts" | yes, when they are on | yes, when they are on |
+
+**Settings, "Text messages"** (`h2`). One line of `role="status"` says how it stands:
+
+- No sealing key on the server: "Text messages are not set up on this server, so no account can be
+  connected." Nothing follows but the link to the list.
+- Not connected: "No Semaphore account is connected, so no texts go out. If you connected one
+  before, connect it again."
+- Connected: "Connected since Sat, 2 Jan 2027. Texts show as from ROSAS." or "… Texts show as from
+  the account's own sender name."
+
+Then, in `small`, while an account can be connected:
+
+1. "A reseller with texts on gets a text when you confirm or cancel their order. Nothing else is
+   texted, and a text never has a link."
+2. "Texts go from your business's own Semaphore account, and Semaphore charges that account for
+   each one."
+3. "Texts go out between 7:00 AM and 9:00 PM. One made later waits until morning. A reseller gets at
+   most 6 a day."
+4. "The API key can spend your Semaphore credits. county keeps it sealed and never shows it again."
+5. "county cannot check your credits or your sender name. If either is wrong, texts show as failed
+   or not known."
+6. "Turn texts on for each reseller on the Resellers page." ("Resellers" is the link.)
+
+The form:
+
+- "Semaphore API key": `type="password"`, `autoComplete="new-password"`, `spellCheck={false}`, as
+  the PayMongo key. Not held in state. Spaces at its ends are dropped before it is checked or sent.
+  It is emptied after every answer, accepted or refused, and when the page is left.
+- "Sender name (optional)": text, `maxLength` 11, `autoComplete="off"`, hint "Up to 11 letters and
+  digits. Leave it empty to use the account's own." When connected it holds the stored name, which
+  is no secret, and a second hint says "To change the sender name, enter the API key again."
+- The main button is **Connect**, or **Replace key** when connected. Disabled until its answer came.
+- Under a field, in the API's own words: "Enter the API key as Semaphore shows it: letters and
+  digits" (checked before sending: 8 to 100 letters and digits), "Semaphore did not accept this key",
+  "Enter a sender name registered with Semaphore: up to 11 letters and digits". Under the form
+  (`role="alert"`): the API's sentence for a 503 ("Semaphore could not confirm this key. Nothing was
+  changed. Try again." or "Text messages are not set up on this server"), "Only the owner can do
+  this" for a 403, else "Could not save, try again". No message repeats what was typed.
+- **Disconnect** (a danger text button, only when connected) opens "Disconnect text messages?": "No
+  more texts go out, and the ones waiting are dropped. county erases the key. Each reseller keeps
+  their setting, so texts start again when you connect an account." Buttons "Cancel" and
+  "Disconnect", as for online payments.
+- A link, always: "See the list of texts" to `/settings/texts`.
+- Before the first answer "Loading…"; if it fails "Could not load text messages, try again"; from an
+  API without texts "Text messages are not available yet. Reload and try again.", and then no form.
+
+**`/settings/texts`** (inside `OwnerOnly`; tab title "Text messages, county"). "← Settings", `h1`
+"Text messages", then `small`: "Each row is one text to a reseller. “Sent” means that Semaphore took
+it. county cannot see whether it arrived, and never shows the number or the words." The list is
+`useRows` at `/sms-messages`, polled every 30 seconds because a waiting text changes by itself, 50
+rows and Load more, with the freshness line. Columns: "Order" (`#12`, a link to the order),
+"Reseller", "Text", "When" (`formatShortMoment` of `at`), "What became of it" (the word in
+`body-strong`, its sentence under it in `small`, both ink).
+
+| `kind` | Text |
+|---|---|
+| `confirmed` | Order confirmed |
+| `cancelled` | Order cancelled |
+
+| `state`, `reason` | Word | Sentence under it |
+|---|---|---|
+| `waiting` | Waiting | It goes out within a few minutes, or at 7:00 AM if it is night. |
+| `sent` | Sent | none |
+| `failed` | Failed | Semaphore did not send it. county does not try again. |
+| `unknown` | Not known | Semaphore gave no clear answer. The reseller may or may not have this text. county does not send it again. |
+| `not_sent`, `switched_off` | Not sent | Texts were turned off for this reseller before it went out. |
+| `not_sent`, `blocked` | Not sent | The reseller was blocked before it went out. |
+| `not_sent`, `not_connected` | Not sent | No Semaphore account was connected when it was due. |
+| `not_sent`, `overtaken` | Not sent | The order changed again before it went out. |
+| `not_sent`, `expired` | Not sent | It waited more than 18 hours, which is too late to be of use. |
+| `not_sent`, `limit` | Not sent | The reseller already had 6 texts that day. |
+| `not_sent`, `no_number` | Not sent | The reseller's mobile number is not one a text can go to. |
+| `not_sent`, `refused_text` | Not sent | county held it back. The text was too long or could be taken for a link, which can come from the business name. |
+| `not_sent`, a reason of a newer API | Not sent | none |
+| a state of a newer API | Not shown here | Reload to see what became of it. |
+
+Empty: `h2` "No texts yet", "A reseller with texts on gets one when you confirm or cancel their
+order.", and the primary link **Go to resellers**. Loading and failing as the list of 3.8.2, with
+"Could not load text messages, try again".
+
+**A reseller's row.** Under the name, with the other lines: "Texts on" in `small`, for every member,
+when `sms` is true. Among the actions, as ink text buttons:
+
+- **Turn on texts** (owner, `sms` false) opens "Turn on texts for Aling Rosa?": "They get a text at
+  0917 123 4567 when you confirm or cancel their order." "Semaphore charges your account for each
+  text. Nothing goes out until a Semaphore account is connected in Settings." "If they ask you to
+  stop, press “Stop texts” on their row." Buttons "Keep off" and the main one, "Turn on". Then the
+  toast "Texts turned on for Aling Rosa".
+- **Stop texts** (every member, `sms` true): one press, no question, as Unblock. Then the toast
+  "Texts stopped for Aling Rosa".
+- A refusal toasts "Only the owner can do this" for a 403 and else "Could not save, try again".
+- The answer replaces the row through `afterAction`, which keeps what only the list knows (the last
+  order, what is owed).
+
+**At 390 px.** Settings is one column already; the two fields and the button are full width. The
+dialogs fill the width with 16 px margins. The list of texts is cards: "#12 · Aling Rosa" and the
+word on the first line, "Order confirmed · Sat, 2 Jan 09:12" on the second, the sentence on the
+third. A reseller's card gains the line and one button. Nothing scrolls sideways.
+
+**Keyboard and screen reader.** Each field has its `label`; a field's message is tied to it by
+`aria-describedby` and `aria-invalid`, and focus moves to the first field that is wrong. The line
+that says how the account stands is a status, so "Connected since…" is heard after Connect. Dialogs
+trap focus, close on Escape and return focus to the button that opened them. After "Turn on" or
+"Stop texts" the pressed button is gone, so focus goes to the first action of that row. The word of a text's state is
+text, never a colour.
+
+**In front of an older API.** `GET /settings/sms` 404: the section says "not available yet" and has
+no form; the list page says the same. A `ResellerView` without `sms`: no line and no button on any
+row.
+
+**Files.**
+
+- `lib/api-types.ts`: `SmsView`, `SmsInput`, `SmsMessageView` with its three enumerations, and
+  `sms?: boolean` on `ResellerView`.
+- `lib/dashboard/sms.ts` (new):
+  - `apiKeyProblem(typed: string): string | null`, `senderNameProblem(typed: string): string | null`
+  - `readSmsForm(form: FormData): { input: SmsInput | null; errors: { apiKey?: string; senderName?: string } }`:
+    trims both; an empty sender name is left out
+  - `SMS_NOTES: string[]`, `smsText(view: SmsView): string`
+  - `readSms(get: Get): Promise<SmsView>`, `smsFailure(error: unknown): string | null`
+  - `connectSms(api: Pick<Verbs, "put">, input: SmsInput): Promise<SmsSave>`,
+    `disconnectSms(api: Pick<Verbs, "delete">): Promise<SmsSave>`, where `SmsSave` is
+    `{ kind: "saved"; connection: SmsView } | { kind: "refused"; errors: { apiKey?: string; senderName?: string; form?: string } }`
+- `lib/dashboard/sms-messages.ts` (new): `smsKindText(kind: SmsMessageView["kind"]): string`;
+  `smsOutcome(message: Pick<SmsMessageView, "state" | "reason">): { word: string; sentence: string | null }`;
+  `smsListFailure(error: unknown): string | null`.
+- `lib/dashboard/reseller-texts.ts` (new): `textsLine(reseller: Pick<ResellerView, "sms">): string | null`;
+  `textsAction(reseller: Pick<ResellerView, "sms">, owner: boolean): "start" | "stop" | null`;
+  `setTexts(api: Pick<Verbs, "post">, reseller: ResellerView, action: "start" | "stop"): Promise<{ kind: "saved"; reseller: ResellerView; message: string } | { kind: "refused"; message: string | null }>`.
+- **Split instead of grown:** `resellers/page.tsx` is 328 lines under a limit of 340. Its three
+  dialogs of the link (show, block, reissue) move to `_components/reseller-link-dialogs.tsx` in a
+  `refactor:` commit before the first cycle. The page then gains the dialog's wiring and no logic.
+- `_components/text-messages-section.tsx` (Settings gains one line), `_components/reseller-texts.tsx`
+  (the line, the dialog, the two buttons; `reseller-actions.tsx` renders the buttons),
+  `settings/texts/layout.tsx` and `page.tsx`, `_components/sms-rows.tsx`.
+- `proxy.ts`: the matcher's `/settings` becomes `/settings/:path*`.
+- `web/e2e/fake-sms.mjs` (new): the six operations with the API's own refusals; a text queued by a
+  member's confirm or cancel for a reseller who is on in a business that is connected; the hook
+  `POST /__sms` (`{ available, down, refuse, messages }`) so that a test can show every state and
+  reason. It sends the fields of the contract and no other. Under `/__legacy` the six are 404 and a
+  reseller has no `sms`.
+- `web/e2e-real/semaphore-fake.mjs` (new, port 3296, 127.0.0.1): `GET /api/v4/account` and
+  `POST /api/v4/messages`, which keeps what it was sent for the spec to read; `playwright.real.config.ts`
+  starts it and gives the API `COUNTY_SEMAPHORE_API_URL` and `COUNTY_DISPATCH_EVERY=2S`; `env.ts`
+  has the port.
 
 ### 3.9 Version skew, rollback and release order
 
@@ -349,6 +684,11 @@ The ADR, then A, B, C, D, E. After a rollback the release before ignores the new
 rows written meanwhile wait, and T26 bounds what is then sent. A's pods beside B's:
 A's rows have no `dispatched_at` and B's round takes them. SMTP settings may be given to the
 deployment at any release from B on, and a Semaphore key typed from C on.
+
+D and E are web only. A web of D or E in front of an API of before A, B or C (a rollback of the API)
+says "not available yet" where the operation is missing and is otherwise as it was (3.8.2, 3.8.3).
+An API of C behind a web of before D serves what nobody asks for. Rolling back D or E is rolling back
+the web image: nothing is stored by either.
 
 ## 4. Test list
 
@@ -443,13 +783,43 @@ section 5 names the cycle in which the last of it lands.
 
 ### PR D and PR E (`web`)
 
-| # | Behaviour | Class |
-|---|---|---|
-| D-W1 | Each kind's sentence and address; a name with markup is text; "99+" | `web/lib/dashboard/notifications.test.ts` |
-| D-W2 | What "Mark all as read" sends; what the switch shows when email is not set up or the save fails | same |
-| D-E1 | A placement shows in the list and the count within a poll; marking clears it; staff see it; another business does not | `web/e2e/demo.spec.ts`, `web/e2e-real/notifications.spec.ts`, `isolation.spec.ts` |
-| E-W1 | The form's checks; what each state and reason says | `web/lib/dashboard/sms.test.ts` |
-| E-E1 | The owner connects, turns a reseller on, confirms an order; the fake got one text without a link; staff see no "Text messages" and can stop a reseller | `web/e2e-real/sms.spec.ts`, `staff.spec.ts` |
+Unit tests are vitest files beside the code in `web/lib/dashboard`. "demo" is `web/e2e/demo.spec.ts`
+on the fake API, where every new story runs at 1280 px and at 390 px and takes its screenshots;
+"real" is `web/e2e-real`. A unit test fails first on a stub that throws "not implemented", which type
+checks; a browser test fails first on what it looks for. A fake and the types of the contract come in
+the `test:` commit that needs them. Where an entry passes when written it is a guard, and its commit
+says which change makes it fail.
+
+**PR D**
+
+| # | Behaviour | Class | Fails first because |
+|---|---|---|---|
+| D-W1 | `navCount`: "Orders, 3 to confirm" as before; "Notifications, 3 unread"; "99+" and "more than 99 unread" from 100; nothing for 0 and for null. `readUnread`: the number; null for a 404 and for a body cut off; any other failure is thrown | `nav-counts.test.ts`, `notifications.test.ts` | stub |
+| D-W2 | The navigation has Notifications second, for the owner, for staff and for an API that names no role | `roles.test.ts` | the list has no such link |
+| D-W6 | `proxy.ts` guards `/notifications`; its page is not inside `OwnerOnly`; the new components are under the line limit and parse no input | `structure.test.ts` | `proxy.ts` has no such path |
+| D-E1 | The link is second, for owner and staff. A placement from a link shows "1" on it within a poll (`page.clock.runFor(31_000)`), with the label "Notifications, 1 unread". Nothing is added to the status region and the tab's title does not change. At 390 px the link and its pill are in view on Orders | demo | no link |
+| D-W3 | `notificationLine`: each of the six kinds, its words and its address; a name of markup is returned as it is; a kind of a newer API with an order, with a quote and with neither; an id that is no whole number above 0 gives no link (T27, T28) | `notifications.test.ts` | stub |
+| D-E2 | One of each kind, made by the fake's own events, reads as 3.8.2 and its link opens the order or the quote. A reseller named `<img src=x onerror=alert(1)>` shows as text and no dialog opens. "New" is on what is unread. "Branch" shows with two branches and not with one. 51 rows: 50 and Load more. Nothing: the empty state. The first read fails: the sentence, and no toast after two polls. At 390 px: cards, no table, no sideways scroll | demo | no page |
+| D-W4 | `markUpTo`: the first row's id, null when it is read, null for no rows. `markedRead`. `markRead` posts `{upTo}` and nothing else; a 401 has no message, any other refusal "Could not save, try again". `listFailure` | `notifications.test.ts` | stub |
+| D-E3 | "Mark all as read" sends the id of the newest row on the screen: a notification that came after the list was read stays "New" and counted (T31). Then no "New", no pill, the toast, focus on the `h1`, no button. While the answer is held the button is disabled and a second press sends nothing (T32). A refusal changes nothing | demo | no button |
+| D-W5 | `emailSwitch`: off, on, not set up and off (disabled), not set up and on (enabled), with an address and with none; the sentences exactly. `readEmailSetting` refuses a body cut off. `saveEmail`: the answer; a 503 with the API's sentence and `readAgain`; a 404; a 401 with no message. `emailFailure`. No function but `emailSwitch` takes the address, and no message of a failure holds it (T29) | `notification-email.test.ts` | stub |
+| D-E4 | Off at first, with the address and the limit in words. A press sends `{email: true}` and the switch is on; again, off. Held: disabled, one request (T32). Not set up: disabled, with its sentence; on and not set up: it turns off. A 503 on saving: the sentence, then disabled. The read fails: its sentence. No address: its sentence. The address is in no address bar, title, request address, toast or console message (T29). Space turns the switch; it is a switch with a name and a description. An address of 60 characters makes no sideways scroll at 390 px | demo | no switch |
+| D-E6 | Staff see the link, the list, the button and their own switch. A member removed meanwhile is at set-up within a poll (T33). In front of an older API the link has no number, the page and the card say "not available yet", and nothing toasts | demo | guards where they pass at once: they fail when the page is put inside `OwnerOnly`, and when a 404 of the count is thrown |
+| D-R1 | Real stack: a placement from a link is in the owner's list and count, and in those of a staff member who joined; "Mark all as read" clears the owner's and not the staff member's; the switch is disabled under "Email is not set up on this server"; a second business has no row and no number, and its mark with the first one's id leaves the first one's unread (T33) | real `notifications.spec.ts` | a guard of the whole: it fails when `web/lib/dashboard/notifications.ts` reads another path |
+
+**PR E**
+
+| # | Behaviour | Class | Fails first because |
+|---|---|---|---|
+| E-W1 | `apiKeyProblem` and `senderNameProblem`: what the API takes and refuses, in its words; spaces at the ends are dropped; an empty sender name is left out of the input. `smsText` for the three states, with and without a sender name. `connectSms`: the answer; the field's message for a 422 on each field; the API's sentence for a 503; 403; 404. `disconnectSms`. No message of any of them holds what was typed (T34) | `sms.test.ts` | stub |
+| E-E1 | The owner reads "No Semaphore account is connected…", the six notes and the form. A key of a wrong form is refused before anything is sent. A refused key shows "Semaphore did not accept this key"; Semaphore down shows the API's sentence; both leave the key field empty. Connect: "Connected since…", "Replace key", the sender name in its field. After each answer the key is in no field, address, storage or text of the page, and was sent only in the body of one `PUT` (T34). Held: the button is disabled (T32). Disconnect asks, and then reads not connected. Not set up: no form. At 390 px nothing scrolls sideways | demo | no section |
+| E-W2 | `textsLine` and `textsAction`: owner and staff, on and off, and nothing without `sms`. `setTexts`: the path of each action, the row kept by `afterAction`, the toast's words with the name as it is (T27); 403; any other refusal | `reseller-texts.test.ts` | stub |
+| E-E2 | The owner's row has "Turn on texts"; its dialog names the reseller, the number and who pays, and says that nothing goes out until an account is connected (T36). "Keep off" changes nothing. "Turn on": "Texts on", the toast, "Stop texts". Stop: one press, the line goes. Held: the button is disabled (T32). A name of markup is text in the row, the dialog's title and the toast (T27). At 390 px the card has the line and the button | demo | no button |
+| E-W3 | `smsKindText`; `smsOutcome` for every state and every reason, the words of 3.8.3 exactly; a reason and a state of a newer API (T37). `smsListFailure` | `sms-messages.test.ts` | stub |
+| E-W4 | `proxy.ts` matches every page under Settings; `settings/texts/page.tsx` is inside `OwnerOnly`; the new components are under the line limit and parse no input (T30, T35) | `structure.test.ts` | the matcher has `/settings` alone |
+| E-E3 | With texts on and an account connected, a confirm makes a row "Waiting", and the hook shows every other state and reason with its sentence. The order's number opens the order. The page has no mobile number and no words of a text, and the fake's rows have the fields of `SmsMessageView` and no other (T38). Empty state with "Go to resellers". 51 rows. The first read fails: the sentence. At 390 px: cards | demo | no page |
+| E-E4 | Staff: no "Text messages" on any screen they can open, "Only the owner can open this page" at `/settings/texts` with no request for the list, no "Turn on texts", and "Stop texts" works (T35). In front of an older API: "not available yet" in the section and on the page, and no line or button on a reseller's row | demo | guards where they pass at once: they fail when `OwnerOnly` is taken off the page, and when the button ignores the role |
+| E-R1 | Real stack, on the stand-in: the owner connects with a key the spec makes, turns a reseller on and confirms an order. Between 07:05 and 20:55 in Manila the stand-in got one text, to `639…`, with no link, and the row reads "Sent"; at any other hour the row reads "Waiting" or "Sent" and the stand-in got at most one (decision 43). The list's JSON has no number and no words (T38). A staff member stops the reseller and is 403 on the five operations of the owner (T35). A second owner lists nothing and is 404 on starting the first one's reseller (T39). No file holds a key (T40) | real `sms.spec.ts`, `staff.spec.ts` | a guard of the whole: it fails when the API of the run is not pointed at the stand-in |
 
 ## 5. Commit sequence
 
@@ -466,8 +836,31 @@ or a green body that says there is nothing to clean. A PR ends with `docs:`.
 - **C.** `refactor: BoundedBody moves to outbound`; C-D1; C-D2; C-N1 (send); C-N1 (account); C-M1;
   C-C1 with C-S1; C-V1; C-U1; C-W1; C-Q1; C-O1; C-O2; C-O3; C-O4; C-O5; C-O6; C-O7; C-L1 with C-I1;
   C-K1; C-Z1 with C-X1. Of its review: C-O7 again, twice; C-C2. `docs:` as B.
-- **D.** D-W1; D-W2; the page; the shell's link; D-E1. **E.** E-W1; Settings; the reseller's row; the
-  list; E-E1.
+- **D.** `refactor: the counts of the navigation leave the shell` (`use-nav-counts.ts`,
+  `nav-counts.ts` with the words of Orders; no test changes). Then six cycles:
+  1. the link and its count: D-W1, D-W2, D-W6, D-E1;
+  2. the list: D-W3, D-E2;
+  3. marking as read: D-W4, D-E3;
+  4. the email switch: D-W5, D-E4;
+  5. staff, a removed member and an older API: D-E6 (`test:` alone where all of it is a guard);
+  6. the real stack: D-R1 (`test:` alone).
+
+  `docs:` the playbook (PI19: D built; SF8 merged as county #80), `web/e2e-real/README.md`, and the
+  copy of the UI design spec: section 4's Navigation gains Notifications, and its Toggle row reads
+  "Products, and a member's own email" (decision 30).
+- **E.** `refactor: the dialogs of a reseller's link leave the Resellers page`. Then five cycles:
+  1. the account on Settings: E-W1, E-E1;
+  2. a reseller's texts: E-W2, E-E2;
+  3. the list of texts: E-W3, E-W4, E-E3;
+  4. staff and an older API: E-E4 (`test:` alone where all of it is a guard);
+  5. the real stack: E-R1 (`test:` alone), with the stand-in and the settings of the run.
+
+  `docs:` the playbook (PI19 built), `web/e2e-real/README.md` (the fifth process and its port, the
+  two specs), the UI design spec's copy (section 6.6: the row's line and its two actions; 6.8: the
+  sections of Settings).
+- **Checks for D and E**, one at a time, on the last commit: `npm ci`, `npm run lint`, `npm test`,
+  `npm run build`; the fake-API browser tier, and again with the wider font; the real-stack tier on
+  the jar built for #80. No Gradle run: `api/` does not change.
 
 ## 6. Decisions
 
@@ -535,6 +928,79 @@ None of these is Jason's own answer. ADR 0028 records them.
     1,000 of both. Two things stay: businesses that are new go before all others, once each, and all
     share 20 texts a round, 30 seconds apart. Overrule by the constants, or by going by time alone.
 
+**Of the screens (D and E), decided on 2027-01-02.** Also by Claude under Jason's delegation of
+2026-12-30, and none is Jason's own answer. ADR 0028 does not have them: they are of the look and the
+words, and the playbook gets them in the `docs:` commits of D and E. Nothing built and merged is
+changed by any of them.
+
+27. **"Notifications" is a link of the navigation, second, after Orders, for every member.** The
+    orchestrating session's note asks for a group of `navGroups`; the place in it is decided here. On a
+    phone the links scroll sideways and only the first few are seen, and a count that is out of view
+    tells nobody. Overrule by moving one line of `NAV` in `roles.ts`.
+28. **The link is always there, also in front of an API without notifications.** The count of Orders
+    does the same: no number. A link that appears late would push every other link aside. Overrule by
+    `roleNamed`-like hiding until the first count came.
+29. **A new notification is not announced**: no live region, no toast, no sound, no changed title. It
+    would be read aloud every 30 seconds to someone who is working an order (ADR 0004: the dashboard
+    learns by its poll). Overrule by a polite status that speaks only when the number rises.
+30. **The email switch is on the Notifications page, above the list, and it is a switch.** Every email
+    already sends its reader to `/notifications` to turn it off, so it must be seen there at once. It
+    takes effect when pressed, which is what a switch says and a checkbox does not. The UI design spec
+    gives the toggle to "Products and nothing else": D's `docs:` commit widens that row of the copy in
+    this repository, and the same line is owed to the design text in county-architecture. Overrule by
+    a checkbox with a Save button, or by moving the card under the list.
+31. **Two lines beside the switch, and no more**: where the emails go, and "At most 100 emails a day
+    go out for the whole business. Everything always shows in this list." Not the 50 of one reseller,
+    the 10 events or a limit of the deployment, which stays Jason's to set. Overrule by the text of
+    `emailSwitch`.
+32. **The address shown is the one `GET /me` gives**, which the shell reads anyway. With none, the
+    card says so and the switch still works, because the API takes the setting either way. Overrule by
+    disabling the switch without an address.
+33. **One sentence and one link for each notification**, with the reseller's name in it. An accepted
+    quote leads to its order, which is what has to be confirmed next, though its email leads to the
+    quote. An online payment does not say that the reseller paid: anybody with the link can. Overrule
+    by the table of 3.8.2.
+34. **The time of a row is a date and a 24 hour clock** ("Sat, 2 Jan 09:12"), by the helper the
+    audit log uses. The order list's "9:12 AM" or "Tue 3:40 PM" would mislead for a row of three weeks
+    ago. Overrule by a helper of its own.
+35. **Nothing is marked by looking.** Only "Mark all as read" marks, and it marks what is on the
+    screen. A member who opens the page on a phone and is called away has not read it. Overrule by
+    marking when the page opens, which is one call in the page.
+36. **A kind, a state or a reason that this web does not know is shown in general words**, never as
+    the API's own word and never as a blank row. The API is released before the web. Overrule: none
+    cheaper.
+37. **The account is on Settings, the list of texts on a page of its own under it, a reseller's switch
+    on the reseller's row.** The list has five columns and Settings is 480 px wide. It has no link in
+    the navigation. Overrule by a section of Settings with cards at every width.
+38. **The key field is the PayMongo one again** (password, `new-password`, no spelling check, never in
+    state), **and it is emptied after every answer, a refusal included.** The orchestrating session's
+    note asks for "cleared after sending"; the PayMongo form empties only on success, and is left as
+    it is. A pasted key keeps spaces at its ends often, so those are dropped. Overrule by keeping a
+    refused key in the field.
+39. **Replacing needs the key again, also to change only the sender name.** `PUT /settings/sms` takes
+    both and county never has the key to send back. The stored sender name is put in its field.
+40. **Turning texts on asks, stopping does not.** Turning on spends the wholesaler's money and texts a
+    person, so the dialog shows the name and the number; stopping is what a reseller asked for and the
+    owner can undo it. The UI design spec asks only before a cancel; Block and Reissue ask too.
+    Overrule by one press for both.
+41. **"Nothing goes out until a Semaphore account is connected" is a fixed sentence** in the dialog and
+    on Settings, whether one is connected or not. Staff may not read the connection, and a read of it
+    on Resellers would be one more request and one more failure to word for one sentence. Overrule by
+    reading `GET /settings/sms` on Resellers for the owner.
+42. **The words of each state and reason are those of 3.8.3.** "Sent" carries no sentence on its row
+    because the page says once, above the list, what it means. "Not known" says that the reseller may
+    or may not have the text and that county does not send it again. Nobody outside the project has
+    read them yet: the orchestrating session's note asks for that, and it is Jason's to do or to ask
+    for. Overrule by the table.
+43. **The real-stack test of a text asserts by the hour in Manila.** The API of that tier reads the
+    real clock and sends only from 07:00 to 21:00. In the day the test requires one text at the
+    stand-in; at night it requires "Waiting" and none. Every state is shown at every hour on the fake
+    API, and the sending itself is held by the API's own tests. Overrule by a clock setting of the
+    API, which is API code and a work item of its own.
+44. **The real stack runs its rounds every 2 seconds** (`COUNTY_DISPATCH_EVERY`), for that tier only.
+    At 30 seconds a test would wait for most of its minute. Overrule by the value in
+    `playwright.real.config.ts`.
+
 ### 6.2 Only Jason (not delegated; nothing in the build waits for it)
 
 - Merging ADR 0028 and each pull request; deploying.
@@ -561,6 +1027,13 @@ None of these is Jason's own answer. ADR 0028 records them.
    (`EmailConcurrencyTest`, `DispatchTimerApiTest`).
 4. Answered by the `M` tests of A, B and C: the lock arguments of the six migrations hold.
 5. The research note's prices and free tiers, read once on 2027-01-01.
+6. Of the screens, until D and E are built: that `COUNTY_DISPATCH_EVERY=2S` and
+   `COUNTY_SEMAPHORE_API_URL` reach the API of the real-stack run as `COUNTY_PAYMONGO_API_URL` does;
+   that the wider font of the second browser run leaves "Notifications" and its pill in view at 390 px
+   beside "Orders" with a count. If it does not, the builder says so and keeps decision 27: the link
+   is then reached by scrolling the row, as every link after the third is.
+7. No attribute stops every browser from offering to keep what is typed into a password field. The
+   key field is as the PayMongo one, which the reviews of PI17 passed.
 
 ### 6.4 Open for Jason (does not block)
 
@@ -568,6 +1041,8 @@ None of these is Jason's own answer. ADR 0028 records them.
 - Should a mail name the reseller?
 - Should editing a reseller's mobile number switch their texts off?
 - Is "delivered" worth a text, at the wholesaler's cost?
+- A limit of email for the whole deployment. No screen mentions one.
+- Somebody who knows nothing of Semaphore reads the words of 3.8.3 (decision 42).
 - Should email wait for an address that Google says is verified? county stores the address of a sign-in
   without that word. It matters for a Google account on an address of another provider only.
 

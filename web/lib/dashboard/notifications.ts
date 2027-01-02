@@ -1,4 +1,4 @@
-import type { NotificationCountView } from "../api-types";
+import type { NotificationCountView, NotificationView } from "../api-types";
 import { loadCounts } from "./counts";
 import type { Get } from "./paging";
 
@@ -18,3 +18,19 @@ export const unreadShown = (unread: number): string => (isMore(unread) ? "99+" :
 
 /** The same for a screen reader. */
 export const unreadSpoken = (unread: number): string => (isMore(unread) ? "more than 99 unread" : `${unread} unread`);
+
+/** What happened as one sentence, and the part of it that leads to the order or the quote. */
+export interface NotificationLine {
+  before: string;
+  link: { text: string; href: string } | null;
+  after: string;
+}
+
+export function notificationLine(n: NotificationView): NotificationLine {
+  throw new Error(`not implemented: ${n.kind}`);
+}
+
+/** What stands in the place of the list when its first read fails, or null for a 401, which is on its way to sign-in. */
+export function listFailure(error: unknown): string | null {
+  throw new Error(`not implemented: ${error}`);
+}

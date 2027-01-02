@@ -1350,6 +1350,28 @@ export interface CheckoutView {
   checkoutUrl: string;
 }
 
+/** What a reseller or a payer did that the members are told of. */
+export type NotificationKind = "order_placed" | "order_cancelled" | "quote_accepted" | "quote_declined" | "discrepancy_reported" | "paid_online";
+
+/** One of the last 30 days, in `GET /notifications`: absent from an API release before notifications. */
+export interface NotificationView {
+  id: number;
+  /** A newer API may name a kind that is not one of these. */
+  kind: NotificationKind;
+  at: string;
+  /** Null for a declined quote. */
+  orderId: number | null;
+  orderNumber: number | null;
+  /** Null but for what was done with a quote. */
+  quoteId: number | null;
+  quoteNumber: number | null;
+  resellerId: number;
+  resellerName: string;
+  branchId: number;
+  /** Whether the caller has not marked it as read. */
+  unread: boolean;
+}
+
 /** `GET /notifications/count`: absent from an API release before notifications. */
 export interface NotificationCountView {
   /** What the caller has not marked as read, 100 for that or more. */

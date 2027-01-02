@@ -437,6 +437,7 @@ function fileReport(res, o, filedBy, input) {
     key: input.idempotencyKey,
   };
   db.reports.push(report);
+  if (filedBy === "reseller") notifications.add("discrepancy_reported", { order: o });
   return send(res, 201, reportView(report));
 }
 async function resolveReport(req, res, o, viewer, action) {
@@ -636,7 +637,7 @@ const purchasing = fakePurchasing(() => db, {
   sumTotals,
 });
 const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView, ownerName: OWNER_NAME });
-const notifications = fakeNotifications(() => db, { send, problem, now });
+const notifications = fakeNotifications(() => db, { send, problem, field, body, now: () => new Date(clockNow()).toISOString(), pageOf, resellerName });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 const onlinePayments = fakeOnlinePayments(() => db, {
@@ -646,7 +647,13 @@ const onlinePayments = fakeOnlinePayments(() => db, {
   now,
   audit: audited,
   body,
-  payments,
+  payments: {
+    ...payments,
+    cameOnline(order, paid) {
+      payments.cameOnline(order, paid);
+      notifications.add("paid_online", { order });
+    },
+  },
   orderView,
   origin: `http://127.0.0.1:${port}`,
   returnTo: `${process.env.PUBLIC_URL}/order/payment-return`,
@@ -1080,6 +1087,7 @@ createServer(async (req, res) => {
       if (x[3] === "decline") {
         if (quoteStatus(q) !== "sent") return problem(res, 409, `Quote is now ${quoteStatus(q)}`);
         Object.assign(q, { status: "declined", declinedAt: now() });
+        notifications.add("quote_declined", { quote: q });
         return send(res, 200, quoteView(q));
       }
       const input = await body(req);
@@ -1107,6 +1115,7 @@ createServer(async (req, res) => {
       db.orders.push(order);
       db.keys.set(input.idempotencyKey, order);
       Object.assign(q, { status: "accepted", acceptedAt: now(), acceptedOrderId: order.id });
+      notifications.add("quote_accepted", { order, quote: q });
       reseller.status = "active";
       reseller.lastOrderAt = order.placedAt;
       return send(res, 201, orderView(order, "reseller"));
@@ -1212,6 +1221,7 @@ createServer(async (req, res) => {
       if (!x[4] && req.method === "GET") return send(res, 200, orderView(order, "reseller"));
       if (x[4] && req.method === "POST") {
         if (!transition(order, "cancelled", "reseller")) return problem(res, 409, `Order is now ${order.status}`);
+        notifications.add("order_cancelled", { order });
         return send(res, 200, orderView(order, "reseller"));
       }
     }
@@ -1262,7 +1272,7 @@ createServer(async (req, res) => {
     // The delivery calendar (plan PI7); an API from before it has none of these paths.
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
     if (onlinePayments.owns(path)) return onlinePayments.answer(req, res, path);
-    if (notifications.owns(path)) return notifications.answer(req, res, path);
+    if (notifications.owns(path)) return notifications.answer(req, res, url, path);
     if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.

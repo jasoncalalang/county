@@ -163,3 +163,14 @@ describe("the sign-in session", () => {
     expect(readFileSync(join(WEB, name), "utf8")).not.toMatch(/\brole\b|\btenant|\bstaff\b/i);
   });
 });
+
+// Plan PI19: what members are told of.
+describe("the notifications", () => {
+  // The page itself is among the pages read above.
+  it.each(["notification-rows.tsx"])("%s is short and parses no input", (name) => {
+    const text = files.find((file) => file.name === `app/(dashboard)/_components/${name}`)?.text ?? "";
+    expect(text).not.toBe("");
+    expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);
+    expect(text).not.toMatch(/\bNumber\(|\bparseFloat\(|\bparseInt\(/);
+  });
+});

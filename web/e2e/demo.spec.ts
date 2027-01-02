@@ -8386,6 +8386,7 @@ test("branches: with one, no page says the word but the button that adds another
     ["/stock/purchase-orders", "Purchase orders"],
     ["/stock/purchase-orders/1", "Purchase order 1"],
     ["/stock/purchase-orders/new", "New purchase order"],
+    ["/notifications", "Notifications"],
     ["/audit-log", "Audit log"],
     ["/settings", "Settings"],
   ] as const) {
@@ -10845,3 +10846,177 @@ for (const role of ["owner", "staff"] as const) {
     });
   }
 }
+
+/** What the API holds, the newest first. */
+const notificationsOf = async (request: APIRequestContext) => (await (await request.get(`${API}/notifications?limit=200`, { headers: OWNER })).json()).items as { id: number; kind: string; unread: boolean }[];
+
+/** The member has read everything up to now. */
+async function readAll(request: APIRequestContext) {
+  const [newest] = await notificationsOf(request);
+  expect((await request.post(`${API}/notifications/read`, { headers: OWNER, data: { upTo: newest.id } })).status()).toBe(204);
+}
+
+/** Each notification that is on the screen: a row of the table, or a card. */
+const notices = (page: Page) => page.getByRole("main").locator("tbody tr, ul > li").filter({ visible: true });
+/** Its text with what only a screen reader gets, on one line. */
+const oneLine = async (what: Locator) => (await what.innerText()).replace(/\s+/g, " ").replace(" ,", ",").trim();
+
+/** A quote that was sent to the first reseller. */
+async function sentQuote(request: APIRequestContext): Promise<number> {
+  const id = await draftQuote(request);
+  expect((await request.post(`${API}/quotes/${id}/send`, { headers: OWNER })).status()).toBe(200);
+  return id;
+}
+
+/** One of each of the six, on Saturday 13 June 2099 at 10:00, by what a reseller and a payer do. The first three are read. */
+async function oneOfEach(browser: Browser, request: APIRequestContext, name: string): Promise<{ orderId: number; quoteId: number }> {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[name, "0917 123 4567"]] });
+  await connectAccount(request, LIVE_KEY);
+  await pinDay(request, SATURDAY_13_JUNE_2099);
+  const orderId = await placeOrder(request, link, TEN_PACKS);
+  expect((await request.post(`${resellerApi(link)}/orders/${orderId}/cancel`)).status()).toBe(200);
+  const accepted = await sentQuote(request);
+  const ordered = await request.post(`${resellerApi(link)}/quotes/${accepted}/accept`, { data: { idempotencyKey: randomUUID() } });
+  expect(ordered.status()).toBe(201);
+  await readAll(request);
+  const quoteId = await sentQuote(request);
+  expect((await request.post(`${resellerApi(link)}/quotes/${quoteId}/decline`)).status()).toBe(200);
+  const delivered = (await ordered.json()).id;
+  await confirmOrder(request, delivered);
+  await deliverOrder(request, delivered);
+  await fileReport(request, delivered, [["Longganisa Hamonado", 8]], "Two short", link);
+  const paid = await placeOrder(request, link, TEN_PACKS);
+  await confirmOrder(request, paid);
+  const payer = await resellerPage(browser);
+  await payer.goto(`${link}/orders/${paid}`);
+  await payOnline(payer);
+  await payer.context().close();
+  return { orderId, quoteId };
+}
+
+// D-E2: what each says, and where its link leads. A name that is markup is text (T27).
+for (const width of [1280, PHONE]) {
+  test(`notifications: one of each kind is said in a sentence that leads to the order or the quote, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const { orderId, quoteId } = await oneOfEach(browser, request, MARKUP);
+    const page = await signedIn(browser, baseURL!, width);
+    await pinDay(request, SATURDAY_13_JUNE_2099, page);
+    const expectText = markupCheck(page);
+    const errors = failures(page);
+    await page.goto("/notifications");
+    await expect(notices(page)).toHaveCount(7);
+    const said = await Promise.all((await notices(page).all()).map(oneLine));
+    const at = "Sat, 13 Jun 10:00";
+    expect(said).toEqual([
+      `New, An online payment came in for order #3 of ${MARKUP} ${at}`,
+      `New, ${MARKUP} placed order #3 ${at}`,
+      `New, ${MARKUP} reported a problem with the delivery of order #2 ${at}`,
+      `New, ${MARKUP} declined quote #Q2 ${at}`,
+      `${MARKUP} accepted quote #Q1, now order #2 ${at}`,
+      `${MARKUP} cancelled order #1 ${at}`,
+      `${MARKUP} placed order #1 ${at}`,
+    ]);
+    await expectText();
+    await expect(page.getByText("Notifications stay here for 30 days.")).toBeVisible();
+    await expect(page.getByText(/^Updated \d+ seconds? ago$/)).toBeVisible();
+    await expectFits(page, "Notifications");
+    await expect(page.getByRole("table")).toHaveCount(width === PHONE ? 0 : 1);
+    if (width === 1280) {
+      await expect(page.getByRole("columnheader")).toHaveText(["What happened", "When"]);
+    } else {
+      for (const link of await notices(page).getByRole("link").all()) expect((await boxOf(link)).height, "a link").toBeGreaterThanOrEqual(44);
+    }
+    await shot(page, `notifications-${width}`);
+
+    await notices(page).filter({ hasText: "declined" }).getByRole("link", { name: "quote #Q2", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/quotes/${quoteId}$`));
+    await expect(page.getByRole("heading", { name: "Quote #Q2", level: 1 })).toBeVisible();
+    await page.goBack();
+    await notices(page).filter({ hasText: "cancelled" }).getByRole("link", { name: "order #1", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+    await expect(page.getByRole("heading", { name: "Order #1", level: 1 })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test(`notifications: with two branches each says at which, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const { link, cebu } = await twoBranches(request);
+    await placeOrder(request, link, [["Longganisa Hamonado", 10]]);
+    const reseller = await resellerIdOf(request, "Aling Rosa");
+    expect((await request.put(`${API}/resellers/${reseller}/branch`, { headers: OWNER, data: { branchId: cebu } })).status()).toBe(200);
+    await placeOrder(request, link, [["Longganisa Hamonado", 10]]);
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/notifications");
+    await expect(notices(page)).toHaveCount(2);
+    await expect(notices(page).nth(0)).toContainText("Cebu");
+    await expect(notices(page).nth(1)).toContainText("Main");
+    if (width === 1280) await expect(page.getByRole("columnheader")).toHaveText(["What happened", "When", "Branch"]);
+    await expectFits(page, "Notifications of two branches");
+    await shot(page, `notifications-branches-${width}`);
+  });
+}
+
+test("notifications: fifty are shown, and Load more brings the one that is left", async ({ browser, baseURL, request }) => {
+  await fiftyOneOrders(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/notifications");
+  await expect(notices(page)).toHaveCount(50);
+  await expect(notices(page).first()).toContainText("placed order #51");
+  await expect(notificationsLink(page, "Notifications, 51 unread")).toBeVisible();
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(notices(page)).toHaveCount(51);
+  await expect(notices(page).last()).toContainText("placed order #1");
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("notifications: nothing yet says what will show here, and one that comes shows within a poll", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, STAFF_SEED);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.clock.install();
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { name: "No notifications yet", level: 2 })).toBeVisible();
+  await expect(page.getByText("When a reseller places or cancels an order, answers a quote or reports a delivery, or a payment comes in online, it shows here.")).toBeVisible();
+  await expect(page.getByText("Notifications stay here for 30 days.")).toHaveCount(0);
+  await expectFits(page, "Notifications with none");
+  await shot(page, "notifications-none-390");
+  await placeOrder(request, link, ORDINARY_LINES);
+  await page.clock.runFor(31_000);
+  await expect(notices(page)).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "No notifications yet" })).toHaveCount(0);
+});
+
+test("notifications: a first read that fails says so in the list's place, never in a toast, and a later one leaves the rows", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const list = /\/api\/notifications\?/;
+  await page.route(list, (route) => route.abort());
+  await page.goto("/notifications");
+  const failure = page.getByRole("main").getByText("Could not load notifications, try again", { exact: true });
+  await expect(failure).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("Could not load notifications, try again");
+  const said = await announced(page);
+  await page.clock.runFor(61_000);
+  await expect(failure).toBeVisible();
+  await expect(page.getByText("Could not load notifications, try again")).toHaveCount(1);
+  expect(await said(), "what was announced").toEqual([]);
+
+  await page.unroute(list);
+  await page.clock.runFor(31_000);
+  await expect(notices(page)).toHaveCount(1);
+  await expect(failure).toHaveCount(0);
+  await page.route(list, (route) => route.abort());
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Could not refresh, retrying")).toBeVisible();
+  await expect(notices(page)).toHaveCount(1);
+});
+
+test("notifications: a name as wide as a name can be breaks in its place, at 1280 and at 390 px", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[WIDE_NAME, "0917 123 4567"]] });
+  await placeOrder(request, link, TEN_PACKS);
+  for (const width of [1280, PHONE]) {
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/notifications");
+    await expect(notices(page).getByRole("link", { name: "order #1" })).toBeVisible();
+    await expectFits(page, `Notifications with a wide name at ${width} px`);
+    await page.context().close();
+  }
+});

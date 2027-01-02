@@ -7,21 +7,40 @@ const UNREAD_MOST = 100;
 export const noNotifications = () => ({ rows: [], nextId: 50_001, readTo: { owner: 0, staff: 0 } });
 
 /** Notifications over the fake's records: a business has them in `notifications`. */
-export function fakeNotifications(db, { send, problem, now }) {
+export function fakeNotifications(db, { send, problem, field, body, now, pageOf, resellerName }) {
   const told = () => db().notifications;
   const caller = () => db().role ?? "owner";
   const isUnread = (row) => row.id > told().readTo[caller()];
+  const numberOf = (records, id) => records.find((each) => each.id === id)?.number ?? null;
+  const LIST = {
+    tag: "n",
+    parts: 1,
+    key: (row) => [row.id],
+    fromParts: ([id]) => (Number.isInteger(id) && id >= 1 ? [id] : null),
+    compare: (a, b) => b[0] - a[0],
+    view: (row) => ({ ...row, orderNumber: numberOf(db().orders, row.orderId), quoteNumber: numberOf(db().quotes, row.quoteId), resellerName: resellerName(row), unread: isUnread(row) }),
+  };
 
   return {
-    /** A reseller or a payer did this. */
-    add(kind, { order }) {
-      told().rows.push({ id: told().nextId++, kind, at: now(), orderId: order.id, resellerId: order.resellerId, branchId: order.branchId });
+    /** A reseller or a payer did this. What has no order is at the branch its reseller orders from. */
+    add(kind, { order = null, quote = null }) {
+      const { resellerId } = order ?? quote;
+      const branchId = order?.branchId ?? db().resellers.find(({ id }) => id === resellerId).branchId;
+      told().rows.push({ id: told().nextId++, kind, at: now(), orderId: order?.id ?? null, quoteId: quote?.id ?? null, resellerId, branchId });
     },
     owns: (path) => /^\/notifications(\/|$)/.test(path),
-    answer(req, res, path) {
+    async answer(req, res, url, path) {
       // An API of before notifications has none of these paths.
       if (db().legacy) return problem(res, 404, "Not found");
+      if (path === "/notifications") return pageOf(res, url, told().rows, LIST);
       if (path === "/notifications/count") return send(res, 200, { unread: Math.min(UNREAD_MOST, told().rows.filter(isUnread).length) });
+      if (path === "/notifications/read" && req.method === "POST") {
+        const upTo = (await body(req))?.upTo;
+        if (!Number.isInteger(upTo) || upTo < 1) return field(res, "upTo", "Use the id of a notification");
+        // No further than the newest there is, and never back.
+        told().readTo[caller()] = Math.max(told().readTo[caller()], Math.min(upTo, told().rows.at(-1)?.id ?? 0));
+        return send(res, 204);
+      }
       return problem(res, 404, "Not found");
     },
   };

@@ -2,6 +2,8 @@ package ph.com.ridgewell.county.persistence;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.ArrayDeque;
+import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.domain.SmsRules.State;
 import ph.com.ridgewell.county.semaphore.SemaphoreClient;
 
@@ -14,10 +16,20 @@ public class SmsRound {
   @Inject SmsOutbox outbox;
   @Inject SemaphoreClient semaphore;
 
-  /** One round, and how many texts of it are not known to have gone. */
+  /**
+   * One round, and how many texts of it are not known to have gone. The businesses take turns, a text
+   * at a time, so that what one has waiting holds up no other's.
+   */
   public int run() {
     int notSent = 0;
-    for (var due = outbox.claim(); due.isPresent(); due = outbox.claim()) {
+    int taken = 0;
+    var turns = new ArrayDeque<>(outbox.waiting());
+    while (taken < SmsRules.ROUND && !turns.isEmpty()) {
+      long tenant = turns.remove();
+      var due = outbox.claim(tenant);
+      if (due.isEmpty()) continue;
+      taken++;
+      turns.add(tenant);
       var text = due.get().text();
       if (text.isPresent() && !sent(due.get().id(), text.get())) notSent++;
     }

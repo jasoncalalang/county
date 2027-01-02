@@ -341,4 +341,31 @@ class SmsRoundApiTest {
     assertEquals(states, stored(s).stream().map(text -> text.get("state")).toList());
     assertEquals("limit", stored(s).getLast().get("reason"));
   }
+
+  // T18: what one business has waiting holds up nobody else's, and a round comes to an end.
+  @Test
+  void theTextsOfOneBusinessHoldUpNoOtherBusinesssAndARoundTakesTwenty() throws SQLException {
+    var many = texting();
+    try (Connection c = source.getConnection()) {
+      for (int text = 1; text <= 25; text++)
+        SmsFixtures.waiting(c, many, many.rosa(), "cancelled", AT.minusSeconds(60));
+    }
+    var one = waiting(AT);
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "UPDATE business SET name = 'Nena' WHERE id = ?", one.tenant());
+    }
+
+    assertEquals(0, round.run());
+
+    assertEquals("sent", stored(one).getFirst().get("state"));
+    assertEquals("Order 4 from Nena", words().get(1).substring(0, 17));
+    assertEquals(6, pending(many), "19 of the 25 were seen to beside the one");
+
+    assertEquals(0, round.run());
+    assertEquals(0, pending(many));
+  }
+
+  private long pending(PaymentShop s) throws SQLException {
+    return stored(s).stream().filter(text -> text.get("state").equals("pending")).count();
+  }
 }

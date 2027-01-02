@@ -1,4 +1,4 @@
-package ph.com.ridgewell.county.paymongo;
+package ph.com.ridgewell.county.outbound;
 
 import java.io.IOException;
 import java.net.http.HttpResponse.BodySubscriber;
@@ -9,13 +9,13 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 
 /** The whole body of an answer, or a failure as soon as it is larger than this. */
-final class BoundedBody implements BodySubscriber<byte[]> {
+public final class BoundedBody implements BodySubscriber<byte[]> {
   private final BodySubscriber<byte[]> whole = BodySubscribers.ofByteArray();
   private final int most;
   private Flow.Subscription subscription;
   private long came;
 
-  BoundedBody(int most) {
+  public BoundedBody(int most) {
     this.most = most;
   }
 

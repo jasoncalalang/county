@@ -103,12 +103,35 @@ class EmailConcurrencyTest {
   }
 
   /**
-   * The same of a day with room for one event more, when three wait that two members each want; null
-   * if the rounds added no more than one event past the ceiling.
+   * A day in which three events wait that two members each want, with room for the emails of one; so
+   * many emails were made before, and there may be at most so many after two rounds that met.
    */
-  private String overrun(int statement) throws SQLException {
+  private record Day(List<Long> events, long made, long most) {}
+
+  private interface Days {
+    Day in(Connection c) throws SQLException;
+  }
+
+  /** The business made 98 of its 100, of another reseller's events. */
+  private Day businessNearlyFull(Connection c) throws SQLException {
+    var s = happened(c);
+    EmailFixtures.nothingLeft(source);
+    EmailFixtures.made(c, s.ben(), 98, AT);
+    return new Day(NotificationFixtures.placements(c, s, 3, AT), 98, 102);
+  }
+
+  /** The reseller whose events wait made 48 of their 50, of one event, and the business no other. */
+  private Day resellerNearlyFull(Connection c) throws SQLException {
+    var s = happened(c);
+    EmailFixtures.nothingLeft(source);
+    EmailFixtures.madeOfOneEvent(c, s.rosa(), 48, AT);
+    return new Day(NotificationFixtures.placements(c, s, 3, AT), 48, 52);
+  }
+
+  /** What was wrong with such a day when another round ran at one point of this one; or null. */
+  private String overrun(Days days, int statement) throws SQLException {
     try (Connection c = source.getConnection()) {
-      var events = nearlyFull(c);
+      var day = days.in(c);
       CountStatementHook.beforeStatement(statement, this::elsewhere);
       try {
         assertEquals(0, round.run());
@@ -116,35 +139,38 @@ class EmailConcurrencyTest {
         return "the round threw " + e.getClass().getSimpleName();
       }
       assertTrue(!CountStatementHook.disarm(), "a round has no statement " + statement);
-      var made = EmailFixtures.emailsOf(c, events);
-      long day = 98 + made.stream().mapToLong(Long::longValue).sum();
-      if (day <= 102 && List.of(0L, 2L).containsAll(made)) return null;
-      return day + " emails in the day, " + made + " of the three events";
+      var made = EmailFixtures.emailsOf(c, day.events());
+      long all = day.made() + made.stream().mapToLong(Long::longValue).sum();
+      if (all <= day.most() && List.of(0L, 2L).containsAll(made)) return null;
+      return all + " emails in the day, " + made + " of the three events";
     }
   }
 
-  /** A day of 98 emails in which three more events wait; the ids of the three. */
-  private List<Long> nearlyFull(Connection c) throws SQLException {
-    var s = happened(c);
-    EmailFixtures.nothingLeft(source);
-    EmailFixtures.made(c, s.ben(), 98, AT);
-    return NotificationFixtures.placements(c, s, 3, AT);
-  }
-
-  // Plan SF8, A5: no lock is taken for the ceiling, and this is all that costs.
-  @Test
-  void anotherRoundAddsAtMostTheEmailsOfOneEvent() throws SQLException {
+  /** The same for every point of a round. */
+  private List<String> overruns(Days days) throws SQLException {
     int statements;
     try (Connection c = source.getConnection()) {
-      nearlyFull(c);
+      days.in(c);
       statements = CountStatementHook.statementsOf(round::run);
     }
     List<String> wrong = new ArrayList<>();
     for (int statement = 1; statement <= statements; statement++) {
       EmailFixtures.nothingLeft(source);
-      String overrun = overrun(statement);
+      String overrun = overrun(days, statement);
       if (overrun != null) wrong.add("before statement " + statement + ": " + overrun);
     }
-    assertEquals(List.of(), wrong);
+    return wrong;
+  }
+
+  // Plan SF8, A5: no lock is taken for the ceiling, and this is all that costs.
+  @Test
+  void anotherRoundAddsAtMostTheEmailsOfOneEvent() throws SQLException {
+    assertEquals(List.of(), overruns(this::businessNearlyFull));
+  }
+
+  // Plan SF8, A5 and rule 6: the same of a reseller's half.
+  @Test
+  void anotherRoundAddsAtMostTheEmailsOfOneEventToAResellersHalf() throws SQLException {
+    assertEquals(List.of(), overruns(this::resellerNearlyFull));
   }
 }

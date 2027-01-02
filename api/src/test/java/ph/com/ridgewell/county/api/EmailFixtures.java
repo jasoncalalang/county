@@ -104,6 +104,21 @@ final class EmailFixtures {
     }
   }
 
+  /** One event of a reseller at this moment was seen to, and made so many emails that were sent. */
+  static void madeOfOneEvent(Connection c, PaymentShop.Buyer buyer, int emails, Instant at)
+      throws SQLException {
+    long event = NotificationFixtures.placements(c, buyer, 1, at).getFirst();
+    TestSql.execute(c, "UPDATE notification SET dispatched_at = at WHERE id = ?", event);
+    TestSql.execute(
+        c,
+        "INSERT INTO email_delivery(tenant_id,notification_id,user_id,state,tries,not_before,"
+            + "claimed_at,closed_at)"
+            + " SELECT n.tenant_id, n.id, -member, 'sent', 0, n.at, n.at, n.at"
+            + " FROM notification n, generate_series(1, ?) member WHERE n.id = ?",
+        emails,
+        event);
+  }
+
   /** How many emails each of these events made, in their order. */
   static List<Long> emailsOf(Connection c, List<Long> events) throws SQLException {
     var emails = new ArrayList<Long>();

@@ -842,6 +842,7 @@ public final class Views {
                 "branch_closed",
                 "online_payments_connected",
                 "online_payments_disconnected",
+                "sms_connected",
                 "staff_invited",
                 "staff_invitation_cancelled",
                 "staff_joined",
@@ -915,7 +916,8 @@ public final class Views {
                 "reseller_mobile",
                 "supplier_name",
                 "supplier_contact",
-                "online_payments_mode"
+                "online_payments_mode",
+                "sms_sender_name"
               })
           String field,
       @Schema(nullable = true) String from,

@@ -214,7 +214,8 @@ public final class AuditChanges {
 
   /** The sender name that texts had and have; null is none of the business's own. */
   public static List<Audit.Change> smsSenderName(String before, String after) {
-    throw new UnsupportedOperationException();
+    return diff(
+        one(Audit.Field.SMS_SENDER_NAME, before), one(Audit.Field.SMS_SENDER_NAME, after));
   }
 
   private static String text(OnlineRules.Mode mode) {

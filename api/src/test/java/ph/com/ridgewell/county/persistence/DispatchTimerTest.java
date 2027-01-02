@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.SmsRules;
 
 /** When the rounds run (plan PI19, B-K1 and 3.5). The application itself is in DispatchTimerApiTest. */
 class DispatchTimerTest {
@@ -176,6 +177,32 @@ class DispatchTimerTest {
 
     assertEquals(rounds.get() + roundsOfTexts.get(), ended.get());
     assertEquals(List.of(), told);
+  }
+
+  // C-K1: a text may take the whole deadline of its call, and is written down only after it.
+  @Test
+  void shutdownWaitsForATextThatTakesAsLongAsItMay() throws InterruptedException {
+    var begun = new CountDownLatch(1);
+    var ended = new AtomicInteger();
+    timer(
+            n -> 0,
+            n -> {
+              begun.countDown();
+              try {
+                Thread.sleep(SmsRules.DEADLINE.toMillis());
+              } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+              }
+              ended.incrementAndGet();
+              return 0;
+            })
+        .start(null);
+    await(begun);
+    Thread.sleep(200);
+
+    timer.stop(null);
+
+    assertEquals(1, ended.get());
   }
 
   // As the tests have it, which run the rounds themselves.

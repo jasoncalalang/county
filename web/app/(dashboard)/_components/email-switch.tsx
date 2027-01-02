@@ -23,6 +23,8 @@ export function EmailSwitch() {
     setSaving(false);
     if (answer.kind === "saved") {
       replace(answer.setting);
+      // A read under way may answer with what was, and the newest read is the one that counts.
+      reload();
       return;
     }
     setRefusal(answer.message);

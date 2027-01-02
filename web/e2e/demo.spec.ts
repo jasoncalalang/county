@@ -11342,6 +11342,12 @@ test("notifications: a member removed meanwhile is at set-up within a poll, and 
   await expect(page.getByText("Aling Rosa").filter({ visible: true })).toHaveCount(0);
 });
 
+test("notifications: signed out, /notifications sends you to sign in", async ({ page }) => {
+  await page.goto("/notifications");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
 test("notifications: in front of an API of before them the link has no number, and the page and the card say so without a toast", async ({ browser, baseURL, request }) => {
   await ordinaryPhoneBusiness(request);
   expect((await request.post(`${API}/__legacy`)).status()).toBe(204);

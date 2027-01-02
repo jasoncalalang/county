@@ -21,5 +21,5 @@ export default auth((request) => {
 });
 
 export const config = {
-  matcher: ["/", "/setup", "/orders/:path*", "/notifications", "/quotes/:path*", "/discrepancies", "/production-run", "/resellers/:path*", "/products/:path*", "/stock/:path*", "/price-tiers/:path*", "/settings", "/staff", "/audit-log", "/reports", "/import"],
+  matcher: ["/", "/setup", "/orders/:path*", "/notifications", "/quotes/:path*", "/discrepancies", "/production-run", "/resellers/:path*", "/products/:path*", "/stock/:path*", "/price-tiers/:path*", "/settings/:path*", "/staff", "/audit-log", "/reports", "/import"],
 };

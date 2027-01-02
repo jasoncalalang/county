@@ -40,6 +40,11 @@ export function TextMessagesSection() {
       ) : (
         <p role="status">{(error ? smsFailure(error) : null) ?? "Loading…"}</p>
       )}
+      <p>
+        <Link href="/settings/texts" className={ui.back}>
+          See the list of texts
+        </Link>
+      </p>
     </section>
   );
 }

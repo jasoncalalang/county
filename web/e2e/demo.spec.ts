@@ -11570,6 +11570,41 @@ test("texts: a key that was typed, and what was said of one, are gone when the p
   await expect(section).not.toContainText("Semaphore did not accept this key");
 });
 
+// T32: the page that was left and is opened again can be used while the account is read anew, and that answer may be late.
+for (const { press, before, after } of [
+  { press: "Connect", before: null, after: /Texts show as from ROSAS\.$/ },
+  { press: "Replace key", before: "LUMA", after: /Texts show as from ROSAS\.$/ },
+  { press: "Disconnect", before: "LUMA", after: NO_ACCOUNT },
+]) {
+  test(`texts: an answer read before "${press}" was pressed does not undo it`, async ({ browser, baseURL, request }) => {
+    await freshBusiness(request, CALENDAR_SEED);
+    if (before) await connectTexts(request, before);
+    const page = await signedIn(browser, baseURL!);
+    await page.goto("/settings");
+    const { section, status, key, sender } = textsSection(page);
+    await expect(key).toBeVisible();
+    await toProducts(page);
+    const release = await holdAnswer(page, "GET", SMS_SETTINGS, { times: 1 });
+    const asked = page.waitForRequest((r) => SMS_SETTINGS.test(r.url()) && r.method() === "GET");
+    await page.goBack();
+    const early = await asked;
+
+    await expect(key).toBeVisible();
+    if (press !== "Disconnect") {
+      await key.fill(SMS_KEY);
+      await sender.fill("ROSAS");
+    }
+    await section.getByRole("button", { name: press, exact: true }).click();
+    if (press === "Disconnect") await page.getByRole("dialog").getByRole("button", { name: press, exact: true }).click();
+    await expect(status).toHaveText(after);
+
+    const late = page.waitForResponse((r) => r.request() === early);
+    release();
+    await onScreen(page, late);
+    await expect(status, "after the late answer").toHaveText(after);
+  });
+}
+
 test("texts: where the server keeps no key, or the account cannot be read, the section says so and has no form", async ({ browser, baseURL, request }) => {
   await freshBusiness(request, CALENDAR_SEED);
   await sms(request, { available: false });

@@ -247,6 +247,8 @@ export interface ResellerView {
    */
   owed?: number | null;
   credit?: number | null;
+  /** Whether they get a text when their order is confirmed or cancelled (plan PI19). Absent from an API release before texts. */
+  sms?: boolean;
 }
 
 export interface PriceTierView {
@@ -1383,4 +1385,36 @@ export interface NotificationSettingView {
   email: boolean;
   /** False when the server sends no email: it can only be turned off. */
   emailAvailable: boolean;
+}
+
+/** The business's Semaphore account, which texts to resellers go from: absent from an API release before texts. */
+export interface SmsView {
+  /** False when the server cannot keep a key: nothing can be connected. */
+  available: boolean;
+  /** Also false for an account whose stored key was lost. */
+  connected: boolean;
+  /** Null for the account's own sender name, and when not connected. */
+  senderName: string | null;
+  connectedAt: string | null;
+}
+
+export interface SmsInput {
+  apiKey: string;
+  /** Left out for the account's own. */
+  senderName?: string;
+}
+
+/** `GET /sms-messages`: one text to a reseller. It carries neither the number nor the words. */
+export interface SmsMessageView {
+  id: number;
+  kind: "confirmed" | "cancelled";
+  /** A newer API may name a state, or a reason, that is not one of these. */
+  state: "waiting" | "sent" | "failed" | "unknown" | "not_sent";
+  /** Why it was not sent; null in every other state. */
+  reason: "switched_off" | "blocked" | "not_connected" | "overtaken" | "expired" | "limit" | "no_number" | "refused_text" | null;
+  at: string;
+  orderId: number;
+  orderNumber: number;
+  resellerId: number;
+  resellerName: string;
 }

@@ -257,6 +257,11 @@ Invited in cancelled colours, Active in delivered colours, Blocked in
   with Keep and Block. Unblock does not ask.
 - **Reissue** asks "Reissue the link for Aling Rosa? The old link stops
   working." with Keep and Reissue, then shows the reveal with the new link.
+- **Texts** (PI19). "Texts on" stands in `small` under the name of who gets
+  them. **Turn on texts**, the owner's, asks "Turn on texts for Aling Rosa?"
+  and says to which number, who pays and how to stop, with Keep off and Turn
+  on. **Stop texts** is every member's and does not ask. After either the
+  button is gone, and the keyboard is at the first action of the row.
 - Empty state: "No resellers yet", "Add the people who order from you.",
   button **Add reseller**.
 
@@ -281,6 +286,19 @@ One form, 480 px wide, same fields as set-up, with the preview line "An
 order placed now would be delivered on Thu, 6 Nov." updating as the fields
 change by asking the API, and a primary **Save**. A `small` success line
 "Saved" appears beside the button for 4 s.
+
+Under it, each with its own `heading` and its own button: Branches, Ordering
+hours, Delivery calendar, Online payments (PI17) and Text messages (PI19).
+The last two connect an account of the business with its key: one line says
+how the account stands, `small` lines say what the owner should know before
+they give the key, the key's field is never filled in again and is emptied
+after every answer, and **Disconnect**, in `danger`, asks first.
+
+Text messages leads to `/settings/texts`, a page of the whole width, because
+its table has five columns: Order, Reseller, Text, When, and What became of
+it, a word in `body-strong` with a sentence under it where the word alone
+would be misread. No colour carries a state. "Settings" stays the current
+link of the navigation, and "← Settings" leads back.
 
 ## 7. Order page screens
 
@@ -396,7 +414,8 @@ supplier." in `body`, centred, HTTP 404. No business name, no other link.
 - Every control is reachable by keyboard; focus ring as in section 3.
 - "Skip to content" comes before the app bar of the dashboard and is seen
   when it is focused: twelve links are too many to pass on every page.
-- Every dashboard page has the title of its section, "Orders, county", so
+- Every dashboard page has the title of its section, "Orders, county" (the
+  list of texts under Settings has its own, "Text messages, county"), so
   that tabs and the browser's history tell them apart. It does not have the
   business: the server that gives the title does not know it, and Next.js puts
   its own title back over one that the browser sets.

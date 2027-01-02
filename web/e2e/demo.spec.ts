@@ -11369,3 +11369,709 @@ test("notifications: in front of an API of before them the link has no number, a
   expect(await said(), "what was announced").toEqual([]);
   expect(errors).toEqual([]);
 });
+
+// Texts to resellers (plan PI19, E). The fake API takes a Semaphore key for its form, and no key stands here: it is made for the run.
+const SMS_KEY = randomUUID().replaceAll("-", "");
+const SMS_SETTINGS = /\/api\/settings\/sms$/;
+const NO_ACCOUNT = "No Semaphore account is connected, so no texts go out. If you connected one before, connect it again.";
+
+/** What the server and Semaphore are to the fake API from now on. */
+async function sms(request: APIRequestContext, data: { available?: boolean; down?: boolean; refuse?: boolean }) {
+  expect((await request.post(`${API}/__sms`, { data })).status()).toBe(204);
+}
+async function connectTexts(request: APIRequestContext, senderName?: string) {
+  expect((await request.put(`${API}/settings/sms`, { headers: OWNER, data: { apiKey: SMS_KEY, senderName } })).status()).toBe(200);
+}
+
+/** "Text messages" on Settings. */
+function textsSection(page: Page) {
+  const section = page.getByRole("region", { name: "Text messages", exact: true });
+  const button = (name: string) => section.getByRole("button", { name, exact: true });
+  return {
+    section,
+    status: section.getByRole("status"),
+    key: section.getByLabel("Semaphore API key", { exact: true }),
+    sender: section.getByLabel("Sender name (optional)", { exact: true }),
+    connect: button("Connect"),
+    replace: button("Replace key"),
+    disconnect: button("Disconnect"),
+  };
+}
+
+/** Where a typed key goes from now on, and a check that it is nowhere but in the body of these requests (T34). */
+function keyKept(page: Page) {
+  const sent: string[] = [];
+  const said: string[] = [];
+  page.on("request", (r) => {
+    said.push(r.url());
+    if (r.postData()?.includes(SMS_KEY)) sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  });
+  page.on("console", (message) => said.push(message.text()));
+  return async (requests: string[]) => {
+    const held = await page.evaluate(() => [
+      document.documentElement.outerHTML,
+      JSON.stringify({ ...localStorage, ...sessionStorage, ...history.state }),
+      ...[...document.querySelectorAll("input, textarea")].map((each) => (each as HTMLInputElement).value),
+    ]);
+    expect([...held, ...said, page.url(), await page.title()].filter((each) => each.includes(SMS_KEY)), "where the key is").toEqual([]);
+    expect(sent, "what sent the key").toEqual(requests);
+  };
+}
+
+// E-E1: what it does and who pays is read before the key is typed, and the key is gone with the answer, whatever it is.
+for (const width of [1280, PHONE]) {
+  test(`texts: the owner reads who pays, is refused two keys, and connects an account, at ${width} px`, async ({ browser, baseURL, request }) => {
+    await freshBusiness(request, CALENDAR_SEED);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    const expectKept = keyKept(page);
+    await page.goto("/settings");
+    const { section, status, key, sender, connect, replace, disconnect } = textsSection(page);
+    await expect(status).toHaveText(NO_ACCOUNT);
+    for (const note of [
+      "A reseller with texts on gets a text when you confirm or cancel their order. Nothing else is texted, and a text never has a link.",
+      "Texts go from your business's own Semaphore account, and Semaphore charges that account for each one.",
+      "Texts go out between 7:00 AM and 9:00 PM. One made later waits until morning. A reseller gets at most 6 a day.",
+      "The API key can spend your Semaphore credits. county keeps it sealed and never shows it again.",
+      "county cannot check your credits or your sender name. If either is wrong, texts show as failed or not known.",
+      "Turn texts on for each reseller on the Resellers page.",
+    ]) {
+      await expect(section.getByText(note, { exact: true })).toBeVisible();
+    }
+    await expect(section.getByRole("link", { name: "Resellers", exact: true })).toHaveAttribute("href", "/resellers");
+    await expect(key).toHaveAttribute("type", "password");
+    await expect(key).toHaveAttribute("autocomplete", "new-password");
+    await expect(key).toHaveAttribute("spellcheck", "false");
+    await expect(sender).toHaveAttribute("autocomplete", "off");
+    await expect(sender).toHaveAttribute("maxlength", "11");
+    await expect(sender).toHaveAccessibleDescription("Up to 11 letters and digits. Leave it empty to use the account's own.");
+    await expect(disconnect).toHaveCount(0);
+    await expectFits(page, "Settings with no account for texts");
+    await shot(page, `texts-none-${width}`);
+
+    // By its form, before anything is sent.
+    await key.fill("not a key");
+    await sender.fill("rosas.ph");
+    await connect.click();
+    await expect(key).toHaveAccessibleDescription("Enter the API key as Semaphore shows it: letters and digits");
+    await expect(key).toHaveAttribute("aria-invalid", "true");
+    await expect(key, "the first field that is wrong").toBeFocused();
+    await expect(sender).toHaveAccessibleDescription(/Enter a sender name registered with Semaphore: up to 11 letters and digits$/);
+    await expectFits(page, "Settings with two fields that are wrong");
+    await expectKept([]);
+
+    const PUT = "PUT /api/settings/sms";
+    await sms(request, { refuse: true });
+    await key.fill(SMS_KEY);
+    await sender.fill(" ROSAS ");
+    await connect.click();
+    await expect(key).toHaveAccessibleDescription("Semaphore did not accept this key");
+    await expect(key).toHaveValue("");
+    await expect(key).toBeFocused();
+    await expect(sender).toHaveAttribute("aria-invalid", "false");
+    await expect(sender).toHaveValue(" ROSAS ");
+    await expectKept([PUT]);
+
+    await sms(request, { refuse: false, down: true });
+    await key.fill(SMS_KEY);
+    await connect.click();
+    await expect(section.getByRole("alert")).toHaveText("Semaphore could not confirm this key. Nothing was changed. Try again.");
+    await expect(key).toHaveValue("");
+    await expect(key).toHaveAttribute("aria-invalid", "false");
+    await expect(status).toHaveText(NO_ACCOUNT);
+    await expectKept([PUT, PUT]);
+
+    // Held, it is one request for two presses, and the key is not taken a second time.
+    await sms(request, { down: false });
+    const release = await holdAnswer(page, "PUT", SMS_SETTINGS);
+    await key.fill(SMS_KEY);
+    await connect.press("Enter");
+    await expect(connect).toBeDisabled();
+    await connect.click({ force: true });
+    await key.press("Enter");
+    release();
+    await expect(status).toHaveText(/^Connected since \w{3}, \d+ \w+ \d{4}\. Texts show as from ROSAS\.$/);
+    await expect(replace).toBeEnabled();
+    await expect(connect).toHaveCount(0);
+    await expect(key).toHaveValue("");
+    await expect(sender).toHaveValue("ROSAS");
+    await expect(sender).toHaveAccessibleDescription("Up to 11 letters and digits. Leave it empty to use the account's own. To change the sender name, enter the API key again.");
+    await expect(section.getByRole("alert")).toHaveCount(0);
+    await expectKept([PUT, PUT, PUT]);
+    await expectFits(page, "Settings with an account for texts");
+    if (width === PHONE) {
+      const whole = PHONE - 32;
+      for (const [what, control] of Object.entries({ "the key": key, "the sender name": sender, "Replace key": replace })) expect((await boxOf(control)).width, what).toBe(whole);
+    }
+    await shot(page, `texts-connected-${width}`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("texts: the owner replaces the key and goes back to the account's own name, and disconnects behind a dialog", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await connectTexts(request, "ROSAS");
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.goto("/settings");
+  const { section, status, key, sender, connect, replace, disconnect } = textsSection(page);
+  await expect(sender).toHaveValue("ROSAS");
+  await sender.fill("");
+  await replace.click();
+  await expect(key, "a name alone is not enough").toHaveAccessibleDescription("Enter the API key as Semaphore shows it: letters and digits");
+  await key.fill(SMS_KEY);
+  await key.press("Enter");
+  await expect(status).toHaveText(/Texts show as from the account's own sender name\.$/);
+  await expect(sender).toHaveValue("");
+
+  await disconnect.click();
+  const dialog = page.getByRole("dialog", { name: "Disconnect text messages?", exact: true });
+  await expect(dialog).toContainText("No more texts go out, and the ones waiting are dropped. county erases the key. Each reseller keeps their setting, so texts start again when you connect an account.");
+  await expectDialogFits(page, dialog, "Disconnect text messages");
+  await shot(page, "texts-disconnect-390");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(disconnect).toBeFocused();
+  await expect(status).toHaveText(/^Connected since/);
+
+  const gone = (route: { abort: () => Promise<void> }) => route.abort();
+  await page.route(SMS_SETTINGS, gone);
+  await disconnect.click();
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Could not save, try again");
+  await page.unroute(SMS_SETTINGS, gone);
+
+  const release = await holdAnswer(page, "DELETE", SMS_SETTINGS);
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Disconnect", exact: true })).toBeDisabled();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(status).toHaveText(NO_ACCOUNT);
+  await expect(disconnect).toHaveCount(0);
+  await expect(connect).toBeEnabled();
+  await expect(section.getByRole("heading", { name: "Text messages" }), "the button that asked is gone").toBeFocused();
+});
+
+test("texts: who leaves the question while Disconnect is saved has the keyboard at the heading, or where they went", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, status, sender, disconnect } = textsSection(page);
+  const dialog = page.getByRole("dialog", { name: "Disconnect text messages?", exact: true });
+  /** Disconnects, and leaves the question with Escape before the answer. */
+  async function leave() {
+    await connectTexts(request);
+    await page.reload();
+    const release = await holdAnswer(page, "DELETE", SMS_SETTINGS);
+    await disconnect.click();
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    return release;
+  }
+
+  const first = await leave();
+  await expect(disconnect).toBeFocused();
+  first();
+  await expect(status).toHaveText(NO_ACCOUNT);
+  await expect(section.getByRole("heading", { name: "Text messages" }), "the button that asked is gone").toBeFocused();
+
+  const second = await leave();
+  await sender.focus();
+  second();
+  await expect(status).toHaveText(NO_ACCOUNT);
+  await expect(sender, "where the owner went meanwhile").toBeFocused();
+});
+
+test("texts: who leaves the form while Connect is saved stays where they went, refused or saved", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, status, key, connect } = textsSection(page);
+  const elsewhere = section.getByRole("link", { name: "See the list of texts", exact: true });
+  /** Presses Connect, and goes to the link under the form before the answer. */
+  async function leave() {
+    const release = await holdAnswer(page, "PUT", SMS_SETTINGS, { times: 1 });
+    await key.fill(SMS_KEY);
+    await connect.press("Enter");
+    await expect(connect).toBeDisabled();
+    await elsewhere.focus();
+    release();
+  }
+
+  await sms(request, { refuse: true });
+  await leave();
+  await expect(key).toHaveAccessibleDescription("Semaphore did not accept this key");
+  await expect(elsewhere, "after a refusal").toBeFocused();
+
+  await sms(request, { refuse: false });
+  await leave();
+  await expect(status).toHaveText(/^Connected since/);
+  await expect(elsewhere, "after it was saved").toBeFocused();
+});
+
+test("texts: a key that was typed, and what was said of one, are gone when the page is left", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, key, connect } = textsSection(page);
+  await expect(key).toBeVisible();
+  await sms(request, { refuse: true });
+  await key.fill(SMS_KEY);
+  await connect.click();
+  await expect(section).toContainText("Semaphore did not accept this key");
+  await key.fill(SMS_KEY);
+  await toProducts(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(key).toBeVisible();
+  await expect(key).toHaveValue("");
+  await expect(section).not.toContainText("Semaphore did not accept this key");
+});
+
+// T32: the page that was left and is opened again can be used while the account is read anew, and that answer may be late.
+for (const { press, before, after } of [
+  { press: "Connect", before: null, after: /Texts show as from ROSAS\.$/ },
+  { press: "Replace key", before: "LUMA", after: /Texts show as from ROSAS\.$/ },
+  { press: "Disconnect", before: "LUMA", after: NO_ACCOUNT },
+]) {
+  test(`texts: an answer read before "${press}" was pressed does not undo it`, async ({ browser, baseURL, request }) => {
+    await freshBusiness(request, CALENDAR_SEED);
+    if (before) await connectTexts(request, before);
+    const page = await signedIn(browser, baseURL!);
+    await page.goto("/settings");
+    const { section, status, key, sender } = textsSection(page);
+    await expect(key).toBeVisible();
+    await toProducts(page);
+    const release = await holdAnswer(page, "GET", SMS_SETTINGS, { times: 1 });
+    const asked = page.waitForRequest((r) => SMS_SETTINGS.test(r.url()) && r.method() === "GET");
+    await page.goBack();
+    const early = await asked;
+
+    await expect(key).toBeVisible();
+    if (press !== "Disconnect") {
+      await key.fill(SMS_KEY);
+      await sender.fill("ROSAS");
+    }
+    await section.getByRole("button", { name: press, exact: true }).click();
+    if (press === "Disconnect") await page.getByRole("dialog").getByRole("button", { name: press, exact: true }).click();
+    await expect(status).toHaveText(after);
+
+    const late = page.waitForResponse((r) => r.request() === early);
+    release();
+    await onScreen(page, late);
+    await expect(status, "after the late answer").toHaveText(after);
+  });
+}
+
+test("texts: where the server keeps no key, or the account cannot be read, the section says so and has no form", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await sms(request, { available: false });
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings");
+  const { section, status, key } = textsSection(page);
+  await expect(status).toHaveText("Text messages are not set up on this server, so no account can be connected.");
+  await expect(key).toHaveCount(0);
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await expect(section).not.toContainText("Semaphore charges");
+  await shot(page, "texts-unavailable");
+
+  await page.route(SMS_SETTINGS, (route) => route.abort());
+  await page.reload();
+  await expect(status).toHaveText("Could not load text messages, try again");
+  await expect(key).toHaveCount(0);
+});
+
+// E-E2: a reseller's texts are on their row, where whoever they ask looks.
+const START_TEXTS = /\/api\/resellers\/\d+\/sms\/start$/;
+const STOP_TEXTS = /\/api\/resellers\/\d+\/sms\/stop$/;
+
+/** The row or the card of a reseller, whichever this width shows, and what it has of texts. */
+function textsOf(page: Page, name: string) {
+  const row = page.locator("tbody tr, main li").filter({ hasText: name, visible: true });
+  const button = (label: string) => row.getByRole("button", { name: label, exact: true });
+  return { row, line: row.getByText("Texts on", { exact: true }), turnOn: button("Turn on texts"), stop: button("Stop texts") };
+}
+const turnOnDialog = (page: Page, name: string) => page.getByRole("dialog", { name: `Turn on texts for ${name}?`, exact: true });
+
+/** Each press that reached the API, as `start` or `stop`. */
+function textPresses(page: Page): string[] {
+  const presses: string[] = [];
+  page.on("request", (r) => {
+    const press = /\/resellers\/\d+\/sms\/(start|stop)$/.exec(new URL(r.url()).pathname);
+    if (press) presses.push(press[1]);
+  });
+  return presses;
+}
+
+for (const width of [1280, PHONE]) {
+  test(`texts: the owner turns a reseller's texts on behind a dialog that says who pays, and stops them with one press, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const [link] = await freshBusiness(request, CALENDAR_SEED);
+    await placeOrder(request, link, ORDINARY_LINES);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    const presses = textPresses(page);
+    await page.goto("/resellers");
+    const { row, line, turnOn, stop } = textsOf(page, "Aling Rosa");
+    const first = row.getByRole("button", { name: "Link", exact: true });
+    await expect(turnOn).toBeVisible();
+    await expect(line).toHaveCount(0);
+    await expect(stop).toHaveCount(0);
+    await expectFits(page, "Resellers with texts off");
+
+    await turnOn.click();
+    const dialog = turnOnDialog(page, "Aling Rosa");
+    await expect(dialog).toContainText("They get a text at 0917 123 4567 when you confirm or cancel their order.");
+    await expect(dialog).toContainText("Semaphore charges your account for each text. Nothing goes out until a Semaphore account is connected in Settings.");
+    await expect(dialog).toContainText("If they ask you to stop, press “Stop texts” on their row.");
+    if (width === PHONE) await expectDialogFits(page, dialog, "Turn on texts");
+    await shot(page, `texts-turn-on-${width}`);
+    await dialog.getByRole("button", { name: "Keep off", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(turnOn).toBeFocused();
+    await expect(line).toHaveCount(0);
+    expect(presses, "Keep off").toEqual([]);
+
+    const started = await holdAnswer(page, "POST", START_TEXTS);
+    await turnOn.click();
+    const yes = dialog.getByRole("button", { name: "Turn on", exact: true });
+    await yes.click();
+    await expect(yes).toBeDisabled();
+    await yes.click({ force: true });
+    started();
+    await expect(line).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Texts turned on for Aling Rosa", { exact: true })).toBeVisible();
+    await expect(turnOn).toHaveCount(0);
+    await expect(first, "the button that asked is gone").toBeFocused();
+    await expect(row, "what only the list knows").not.toContainText("No orders yet");
+    if (width === PHONE) for (const [what, part] of Object.entries({ "the line": line, "Stop texts": stop })) await expectInView(part, what);
+    await expectFits(page, "Resellers with texts on");
+    await shot(page, `texts-on-${width}`);
+
+    const stopped = await holdAnswer(page, "POST", STOP_TEXTS);
+    await stop.press("Enter");
+    await expect(stop).toBeDisabled();
+    await stop.click({ force: true });
+    stopped();
+    await expect(line).toHaveCount(0);
+    await expect(page.getByText("Texts stopped for Aling Rosa", { exact: true })).toBeVisible();
+    await expect(turnOn).toBeVisible();
+    await expect(first).toBeFocused();
+    expect(presses, "one request for each press").toEqual(["start", "stop"]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("texts: a refusal changes nothing on the row, says so, and leaves the keyboard at the button", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const { line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  const again = page.getByText("Could not save, try again", { exact: true });
+  const gone = (route: { abort: () => Promise<void> }) => route.abort();
+  await expect(turnOn).toBeVisible();
+  await turnOn.click();
+  const dialog = turnOnDialog(page, "Aling Rosa");
+  const yes = dialog.getByRole("button", { name: "Turn on", exact: true });
+  await page.route(START_TEXTS, gone);
+  await yes.click();
+  await expect(again).toHaveCount(1);
+  await expect(yes).toBeFocused();
+  await page.unroute(START_TEXTS, gone);
+  // The role changed meanwhile: the API decides.
+  await asMember(request, "staff");
+  await yes.click();
+  await expect(page.getByText("Only the owner can do this", { exact: true })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await asMember(request, "owner");
+  await yes.click();
+  await expect(line).toBeVisible();
+
+  await expect(again, "the first one has gone").toHaveCount(0);
+  await page.route(STOP_TEXTS, gone);
+  await stop.click();
+  await expect(stop).toBeEnabled();
+  await expect(stop).toBeFocused();
+  await expect(again).toHaveCount(1);
+  await expect(line).toBeVisible();
+});
+
+test("texts: who goes to another control while Stop is saved stays there", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await textsOn(request, "Aling Rosa");
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const { line, stop } = textsOf(page, "Aling Rosa");
+  const elsewhere = notificationsLink(page);
+  const release = await holdAnswer(page, "POST", STOP_TEXTS);
+  await stop.press("Enter");
+  await expect(stop).toBeDisabled();
+  await elsewhere.focus();
+  release();
+  await expect(page.getByText("Texts stopped for Aling Rosa", { exact: true })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await expect(elsewhere).toBeFocused();
+});
+
+// Safari has checkVisibility only since 17.4, and the browsers Next.js builds for start at Safari 16.4.
+test("texts: in a browser without checkVisibility the keyboard stays with the reseller after Turn on and Stop", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.addInitScript(() => Reflect.deleteProperty(Element.prototype, "checkVisibility"));
+  const errors = failures(page);
+  await page.goto("/resellers");
+  const { row, line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  const first = row.getByRole("button", { name: "Link", exact: true });
+  await turnOn.click();
+  await turnOnDialog(page, "Aling Rosa").getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(line).toBeVisible();
+  await expect(first, "after Turn on").toBeFocused();
+
+  await stop.press("Enter");
+  await expect(line).toHaveCount(0);
+  await expect(first, "after Stop").toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("texts: a reseller's name like markup is text on the row, in the question and in what is said after", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [[MARKUP, "0917 123 4567"]] });
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto("/resellers");
+  const { row, line, turnOn, stop } = textsOf(page, MARKUP);
+  await expect(row.getByText(MARKUP, { exact: true })).toBeVisible();
+  await expect(turnOn).toBeVisible();
+  await turnOn.click();
+  await expectText();
+  await turnOnDialog(page, MARKUP).getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(page.getByText(`Texts turned on for ${MARKUP}`, { exact: true })).toBeVisible();
+  await expect(line).toBeVisible();
+  await expectText();
+  await stop.click();
+  await expect(page.getByText(`Texts stopped for ${MARKUP}`, { exact: true })).toBeVisible();
+  await expectText();
+});
+
+// E-E3: the list of texts. The fake keeps a text waiting until a test says what became of it.
+type TextMade = { orderId: number; kind: "confirmed" | "cancelled"; state?: string; reason?: string };
+const textsMade = async (request: APIRequestContext, messages: TextMade[]) => expect((await request.post(`${API}/__sms`, { data: { messages } })).status()).toBe(204);
+/** An account is connected and the first reseller has texts on. */
+async function textsOn(request: APIRequestContext, name: string) {
+  await connectTexts(request);
+  expect((await request.post(`${API}/resellers/${await resellerIdOf(request, name)}/sms/start`, { headers: OWNER })).status()).toBe(200);
+}
+/** Each text on the list: the rows of the table, or the cards. */
+const textRows = (page: Page) => page.getByRole("main").locator("tbody tr, ul > li").filter({ visible: true });
+const TEXTS_LIST = /\/api\/sms-messages\?/;
+
+const WAITS = ["Waiting", "It goes out within a few minutes, or at 7:00 AM if it is night."];
+const OUTCOMES: [state: string, reason: string | undefined, word: string, sentence?: string][] = [
+  ["sent", undefined, "Sent"],
+  ["failed", undefined, "Failed", "Semaphore did not send it. county does not try again."],
+  ["unknown", undefined, "Not known", "Semaphore gave no clear answer. The reseller may or may not have this text. county does not send it again."],
+  ["not_sent", "switched_off", "Not sent", "Texts were turned off for this reseller before it went out."],
+  ["not_sent", "blocked", "Not sent", "The reseller was blocked before it went out."],
+  ["not_sent", "not_connected", "Not sent", "No Semaphore account was connected when it was due."],
+  ["not_sent", "overtaken", "Not sent", "The order changed again before it went out."],
+  ["not_sent", "expired", "Not sent", "It waited more than 18 hours, which is too late to be of use."],
+  ["not_sent", "limit", "Not sent", "The reseller already had 6 texts that day."],
+  ["not_sent", "no_number", "Not sent", "The reseller's mobile number is not one a text can go to."],
+  ["not_sent", "refused_text", "Not sent", "county held it back. The text was too long or could be taken for a link, which can come from the business name."],
+  ["not_sent", "a_newer_reason", "Not sent"],
+  ["a_newer_state", undefined, "Not shown here", "Reload to see what became of it."],
+];
+
+for (const width of [1280, PHONE]) {
+  test(`texts: the list says what became of each, and has no number and no words of a text, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[MARKUP, "0917 123 4567"]] });
+    await textsOn(request, MARKUP);
+    const orderId = await placeOrder(request, link, ORDINARY_LINES);
+    const page = await signedIn(browser, baseURL!, width);
+    await pinDay(request, SATURDAY_13_JUNE_2099, page);
+    await confirmOrder(request, orderId);
+    await textsMade(request, OUTCOMES.map(([state, reason]) => ({ orderId, kind: "cancelled", state, reason })));
+    const expectText = markupCheck(page);
+    const errors = failures(page);
+    await page.goto("/settings");
+    const toList = textsSection(page).section.getByRole("link", { name: "See the list of texts", exact: true });
+    await expect(toList).toBeVisible();
+    const answered = page.waitForResponse(TEXTS_LIST);
+    await toList.click();
+    await expect(page).toHaveURL(/\/settings\/texts$/);
+    await expect(page).toHaveTitle("Text messages, county");
+    await expect(page.getByRole("heading", { name: "Text messages", level: 1 })).toBeVisible();
+    await expect(page.getByText("Each row is one text to a reseller. “Sent” means that Semaphore took it. county cannot see whether it arrived, and never shows the number or the words.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
+
+    await expect(textRows(page)).toHaveCount(OUTCOMES.length + 1);
+    const at = "Sat, 13 Jun 10:00";
+    const row = (kind: string, [word, sentence = ""]: string[]) =>
+      (width === PHONE ? `#1 · ${MARKUP} ${word} ${kind} · ${at} ${sentence}` : `#1 ${MARKUP} ${kind} ${at} ${word} ${sentence}`).trim();
+    const shown = await Promise.all((await textRows(page).all()).map(oneLine));
+    expect(shown).toEqual([...OUTCOMES.toReversed().map(([, , ...became]) => row("Order cancelled", became as string[])), row("Order confirmed", WAITS)]);
+    await expectText();
+    await expect(page.getByText(/^Updated \d+ seconds? ago$/)).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(width === PHONE ? 0 : 1);
+    if (width === 1280) await expect(page.getByRole("columnheader")).toHaveText(["Order", "Reseller", "Text", "When", "What became of it"]);
+    await expectFits(page, "the list of texts");
+    await shot(page, `texts-list-${width}`);
+
+    // T38: what the page was given is no more than what it shows.
+    const given = await answered;
+    const fields = ["at", "id", "kind", "orderId", "orderNumber", "reason", "resellerId", "resellerName", "state"];
+    for (const item of (await given.json()).items) expect(Object.keys(item).sort()).toEqual(fields);
+    expect(await given.text()).not.toMatch(/917 ?123/);
+    await expect(page.locator("body")).not.toContainText(/917 ?123/);
+
+    await textRows(page).last().getByRole("link", { name: "#1", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+    await page.goBack();
+    await page.getByRole("link", { name: "← Settings", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("texts: with none yet the list says when one is made and leads to Resellers, and one that is made shows within a poll", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.clock.install();
+  await page.goto("/settings/texts");
+  await expect(page.getByRole("heading", { name: "No texts yet", level: 2 })).toBeVisible();
+  await expect(page.getByText("A reseller with texts on gets one when you confirm or cancel their order.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to resellers", exact: true })).toHaveAttribute("href", "/resellers");
+  await expectFits(page, "the list of texts with none");
+  await shot(page, "texts-list-none-390");
+  await textsOn(request, "Aling Rosa");
+  await confirmOrder(request, orderId);
+  await page.clock.runFor(31_000);
+  await expect(textRows(page)).toHaveCount(1);
+  await expect(textRows(page)).toContainText("Waiting");
+  await expect(page.getByRole("heading", { name: "No texts yet" })).toHaveCount(0);
+});
+
+test("texts: fifty are shown, and Load more brings the one that is left", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  await textsMade(request, [{ orderId, kind: "confirmed", state: "sent" }, ...Array.from({ length: 50 }, () => ({ orderId, kind: "cancelled" as const }))]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings/texts");
+  await expect(textRows(page)).toHaveCount(50);
+  await expect(textRows(page).filter({ hasText: "Order confirmed" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(textRows(page)).toHaveCount(51);
+  await expect(textRows(page).last()).toContainText("Order confirmed");
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("texts: a first read of the list that fails says so in its place, never in a toast, and a later one leaves the rows", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await textsMade(request, [{ orderId: await placeOrder(request, link, ORDINARY_LINES), kind: "confirmed", state: "sent" }]);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const broken = (route: { abort: () => Promise<void> }) => route.abort();
+  await page.route(TEXTS_LIST, broken);
+  await page.goto("/settings/texts");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("Could not load text messages, try again");
+  const said = await announced(page);
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Could not load text messages, try again")).toHaveCount(1);
+  expect(await said(), "what was announced").toEqual([]);
+
+  await page.unroute(TEXTS_LIST, broken);
+  await page.clock.runFor(31_000);
+  await expect(textRows(page)).toHaveCount(1);
+  await page.route(TEXTS_LIST, broken);
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Could not refresh, retrying")).toBeVisible();
+  await expect(textRows(page)).toHaveCount(1);
+});
+
+test("texts: a name as wide as a name can be breaks in its place on the list, at 1280 and at 390 px", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[WIDE_NAME, "0917 123 4567"]] });
+  await textsMade(request, [{ orderId: await placeOrder(request, link, ORDINARY_LINES), kind: "confirmed", state: "unknown" }]);
+  for (const width of [1280, PHONE]) {
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/settings/texts");
+    await expect(textRows(page).getByText("Not known", { exact: true })).toBeVisible();
+    await expectFits(page, `the list of texts with a wide name at ${width} px`);
+    await page.context().close();
+  }
+});
+
+test("texts: the audit log says who connected and disconnected the account, and for whom texts were turned on and stopped", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await connectTexts(request, "ROSAS");
+  const reseller = await resellerIdOf(request, "Aling Rosa");
+  for (const action of ["start", "stop"]) expect((await request.post(`${API}/resellers/${reseller}/sms/${action}`, { headers: OWNER })).status()).toBe(200);
+  expect((await request.delete(`${API}/settings/sms`, { headers: OWNER })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/audit-log");
+  for (const said of ["Connected a Semaphore account for texts", "Turned on texts for reseller Aling Rosa", "Stopped texts for reseller Aling Rosa", "Disconnected the Semaphore account for texts", "Sender name: none → ROSAS"]) {
+    await expect(page.getByText(said).filter({ visible: true }), said).toHaveCount(1);
+  }
+  await expect(page.getByText("Made a change")).toHaveCount(0);
+});
+
+// E-E4: guards, which passed when they were written. Who is not the owner, who is nobody, and an older API.
+test("texts: staff see that texts are on and stop them, and have neither the account, nor the list, nor the button to turn them on", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await textsOn(request, "Aling Rosa");
+  await asMember(request, "staff");
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/(sms-messages|settings\/sms)/.test(r.url())) asked.push(r.url());
+  });
+  for (const path of ["/orders", "/notifications", "/products", "/stock", "/production-run", "/resellers"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("Text messages")).toHaveCount(0);
+  }
+  const { line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  await expect(line).toBeVisible();
+  await expect(turnOn).toHaveCount(0);
+  await stop.click();
+  await expect(page.getByText("Texts stopped for Aling Rosa", { exact: true })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await expect(stop).toHaveCount(0);
+  await expect(turnOn, "only the owner turns them on again").toHaveCount(0);
+  for (const path of ["/settings/texts", "/settings"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Only the owner can open this page" })).toBeVisible();
+    await expect(page.getByText("Text messages")).toHaveCount(0);
+  }
+  expect(asked, "what was asked of the API").toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test("texts: signed out, /settings/texts sends you to sign in", async ({ page }) => {
+  await page.goto("/settings/texts");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("texts: in front of an API of before them the section and the list say so, and no row has a line or a button", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await textsOn(request, "Aling Rosa");
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/settings");
+  const { section, status, key } = textsSection(page);
+  const notYet = "Text messages are not available yet. Reload and try again.";
+  await expect(status).toHaveText(notYet);
+  await expect(key).toHaveCount(0);
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await page.goto("/settings/texts");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(notYet);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await page.goto("/resellers");
+  const { row, line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  await expect(row).toBeVisible();
+  for (const none of [line, turnOn, stop]) await expect(none).toHaveCount(0);
+  await expect(page.getByText("Could not")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

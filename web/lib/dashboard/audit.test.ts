@@ -163,6 +163,22 @@ describe("auditSentence", () => {
     expect(replaced("live")).toEqual(["Online payments: live mode, connected again"]);
   });
 
+  // Plan PI19: the owner's answer to who changed it, and when.
+  it("says that an account for texts was connected and disconnected, and the sender name that changed with it", () => {
+    const account = (action: string, from: string | null, to: string | null) => entry({ action, changes: [{ field: "sms_sender_name", from, to }] });
+    const made = account("sms_connected", null, "ROSAS");
+    expect(auditSentence(made)).toBe("Connected a Semaphore account for texts");
+    expect(auditChangeLines(made)).toEqual(["Sender name: none → ROSAS"]);
+    const ended = account("sms_disconnected", "ROSAS", null);
+    expect(auditSentence(ended)).toBe("Disconnected the Semaphore account for texts");
+    expect(auditChangeLines(ended)).toEqual(["Sender name: ROSAS → none"]);
+  });
+
+  it("says for which reseller texts were turned on and stopped", () => {
+    expect(auditSentence(entry({ action: "reseller_sms_started", ...named }))).toBe("Turned on texts for reseller Aling Rosa");
+    expect(auditSentence(entry({ action: "reseller_sms_stopped", ...named }))).toBe("Stopped texts for reseller Aling Rosa");
+  });
+
   // Plan PI15, B-W4
   it("ends with the branch it is about, once the business has two", () => {
     const about = (action: string, fields: Partial<AuditEntryView>, branches = [MAIN, CEBU]) => auditSentence(entry({ action, ...named, variantLabel: "250 g", purchaseOrderNumber: 12, ...fields }), branches);

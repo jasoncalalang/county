@@ -10,6 +10,7 @@ import { fakePayments } from "./fake-payments.mjs";
 import { fakeProduction } from "./fake-production.mjs";
 import { fakePurchasing } from "./fake-purchasing.mjs";
 import { fakeRecipes } from "./fake-recipes.mjs";
+import { fakeSms, noSms } from "./fake-sms.mjs";
 import { fakeStock, noStock } from "./fake-stock.mjs";
 
 const port = Number(process.env.FAKE_API_PORT ?? 3199);
@@ -22,7 +23,7 @@ function reset() {
     { id: 2, code: "pack", name: "pack", fractional: false, active: true },
     { id: 3, code: "pc", name: "pc", fractional: false, active: true },
   ];
-  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [], online: noOnline(), notifications: noNotifications() };
+  db = { tenant: null, units, products: [], tiers: [], tierPrices: new Map(), resellers: [], orders: [], quotes: [], reports: [], staff: [], invitations: [], open: [], audit: [], branches: oneBranch(), nextId: 1, nextSellingUnit: 1, nextVariant: 1000, nextNumber: 1, nextQuote: 1, keys: new Map(), imports: new Map(), stock: noStock(), recipes: new Map(), runs: [], suppliers: [], purchases: [], payments: [], online: noOnline(), notifications: noNotifications(), sms: noSms() };
 }
 reset();
 
@@ -52,8 +53,8 @@ function deliveryDate(days, blackouts, reseller = null) {
     if (effective.includes(iso) && !blackouts.some((b) => b.date === date)) return date;
   }
 }
-/** A reseller as an API from before the delivery calendar sends it: with no days, and at no branch. */
-const withoutDays = (r) => Object.fromEntries(Object.entries(r).filter(([key]) => !["deliveryDays", "branchId"].includes(key)));
+/** A reseller as an API from before the delivery calendar sends it: with no days, at no branch and with no texts. */
+const withoutDays = (r) => Object.fromEntries(Object.entries(r).filter(([key]) => !["deliveryDays", "branchId", "sms"].includes(key)));
 /** The delivery date of an order this reseller places now. */
 const calendarFor = (reseller) => branches.calendarOf(branches.byId(reseller.branchId));
 const dateFor = (reseller) => {
@@ -87,6 +88,10 @@ const OWNER_ONLY = [
   ["GET", /^\/settings\/online-payments$/],
   ["PUT", /^\/settings\/online-payments$/],
   ["DELETE", /^\/settings\/online-payments$/],
+  ["GET", /^\/settings\/sms$/],
+  ["PUT", /^\/settings\/sms$/],
+  ["DELETE", /^\/settings\/sms$/],
+  ["GET", /^\/sms-messages$/],
   ["GET", /^\/units$/],
   ["POST", /^\/units$/],
   ["PUT", /^\/units\/\d+$/],
@@ -111,6 +116,7 @@ const OWNER_ONLY = [
   ["PUT", /^\/resellers\/\d+\/price-tier$/],
   ["PUT", /^\/resellers\/\d+$/],
   ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
+  ["POST", /^\/resellers\/\d+\/sms\/start$/],
   ["PUT", /^\/settings$/],
   ["PUT", /^\/settings\/order-window$/],
   ["POST", /^\/branches$/],
@@ -638,6 +644,7 @@ const purchasing = fakePurchasing(() => db, {
 });
 const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView, ownerName: OWNER_NAME });
 const notifications = fakeNotifications(() => db, { send, problem, field, body, now: () => new Date(clockNow()).toISOString(), pageOf, resellerName });
+const sms = fakeSms(() => db, { send, problem, field, body, now: () => new Date(clockNow()).toISOString(), audit: audited, resellerView: (r) => ofOne(r), resellerName, pageOf });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 const onlinePayments = fakeOnlinePayments(() => db, {
@@ -665,7 +672,7 @@ const AUDIT_AREA = [
   [/^reseller_/, "resellers"],
   [/^branch_/, "settings"],
   [/^((settings|order_window|day_cutoffs)_changed|delivery_blackout_(set|removed))$/, "settings"],
-  [/^online_payments_/, "settings"],
+  [/^(online_payments|sms)_/, "settings"],
   [/^staff_/, "staff"],
   [/^quote_/, "quotes"],
   [/^(supplier|purchase_order)_/, "purchasing"],
@@ -951,7 +958,7 @@ function addNotForSale(res, input) {
 }
 function addReseller(name, mobile, branchId) {
   const t = token();
-  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [], branchId };
+  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [], branchId, sms: false };
   db.resellers.push(r);
   return r;
 }
@@ -1064,6 +1071,8 @@ createServer(async (req, res) => {
     // Test hook: PayMongo is down or tells nothing, or the stored key is lost, until the next reset.
     if (req.method === "POST" && path === "/__online") return onlinePayments.change(req, res);
     if (req.method === "POST" && path === "/__notifications") return notifications.change(req, res);
+    // Test hook: Semaphore is down or refuses a key, or the server cannot keep one, until the next reset.
+    if (req.method === "POST" && path === "/__sms") return sms.change(req, res);
     // The page that stands for PayMongo's, where an order is paid.
     if ((x = m(/^\/__checkout\/(\d+)$/))) return onlinePayments.checkout(req, res, Number(x[1]));
     // Test hook: ninety days have passed for this link.
@@ -1274,6 +1283,7 @@ createServer(async (req, res) => {
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
     if (onlinePayments.owns(path)) return onlinePayments.answer(req, res, path);
     if (notifications.owns(path)) return notifications.answer(req, res, url, path);
+    if (sms.owns(path)) return sms.answer(req, res, url, path);
     if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.
@@ -1587,6 +1597,7 @@ createServer(async (req, res) => {
       const target = { confirm: "confirmed", cancel: "cancelled", deliver: "delivered", "mark-paid": "paid" }[x[2]];
       const input = x[2] === "deliver" ? await body(req) : undefined;
       if (!transition(o, target, "owner", input?.paid)) return problem(res, 409, `Order is now ${o.status}`);
+      if (["confirm", "cancel"].includes(x[2])) sms.changed(o, target);
       return send(res, 200, orderView(o));
     }
     if (path === "/quotes" && req.method === "POST") {

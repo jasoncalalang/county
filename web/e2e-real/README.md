@@ -7,6 +7,7 @@ verification and subject-to-tenant resolution.
 
 | Process | Port | What |
 |---|---|---|
+| `semaphore-fake.mjs` | 3296 | Local stand-in for Semaphore: the account of an API key, and a text, which it keeps for the spec to read and sends to nobody. Nothing calls Semaphore itself. |
 | `paymongo-fake.mjs` | 3297 | Local stand-in for PayMongo: the four calls of the API, a page where an order is paid, and the signed event. Nothing calls PayMongo itself. |
 | `oidc-issuer.mjs` | 3298 | Local OpenID Connect issuer standing in for Google. Fresh RSA key per run. |
 | `api/build/quarkus-app/quarkus-run.jar` | 3299 | The real API, pointed at the issuer and at a fresh schema. |
@@ -59,6 +60,9 @@ Each file is a story on its own owner, so tenants never share data.
   The run makes the API's sealing key.
 - `notifications.spec.ts`: notifications (PI19 D). An order from a reseller's link is in the list and the count of the owner and of a staff member; the owner marks all as read and the staff member's is still new.
   The switch of email is off under "Email is not set up on this server", because this stack sends none. A second business has no row and no number, and marking with the first one's id marks nothing of the first.
+- `sms.spec.ts`: texts to resellers (PI19 E), on `semaphore-fake.mjs`. The owner connects an account on Settings with a key the spec makes, turns a reseller's texts on and confirms an order. The API reads the real clock and
+  sends from 7:00 to 21:00 in Manila, so the spec asserts by the hour: from 07:05 to 20:55 the stand-in got one text, to `639…` and without a link, and the list says "Sent"; at any other hour "Waiting" or "Sent", and one text at most.
+  The list has no number and no words of a text. Another business lists nothing and is 404 to switching the reseller. The run asks for a round of sending every 2 seconds (`COUNTY_DISPATCH_EVERY`).
 - `fractions.spec.ts`: a kg product takes 1.5 and 0.333, the total rounds half up, a half pack is refused
   with 422 by the order page and by the API (and makes no order), and the owner's order page and production run show the same quantities.
 - `price-tiers.spec.ts`: price tiers end to end. The owner creates a tier, prices a product and assigns a reseller through
@@ -94,7 +98,7 @@ Each file is a story on its own owner, so tenants never share data.
   Quotes finds by name and by `#Q3`.
 - `staff.spec.ts`: staff (PI5, ADR 0022). The owner invites an address through the Staff screen; a user with the same address and
   `email_verified` false sees no invitation and cannot accept (404); the verified person joins from the set-up screen, confirms an
-  order, and the owner's order page names them; the staff member's `PUT /settings` and `GET /staff` are 403; the owner removes them
+  order, and the owner's order page names them; the staff member's `PUT /settings` and `GET /staff` are 403; they stop a reseller's texts and are 403 to the account, the list and turning texts on (PI19 E); the owner removes them
   behind the dialog, their next call is 404, `/me` has no business, their tab lands on set-up, and the order's history still names
   them; an address nobody invited lists nothing. The token's claims come from the issuer: `POST /mint` signs `email_verified` and `hd`
   as given (`TokenClaims` in `support.ts`), so a spec can mint what Google would and what it would not.

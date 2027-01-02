@@ -1599,6 +1599,18 @@ components:
           - string
           - "null"
           description: The after value that asks for the next page; null at the end
+    PageMessage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SmsMessageView"
+        nextCursor:
+          type:
+          - string
+          - "null"
+          description: The after value that asks for the next page; null at the end
     PageNotification:
       type: object
       properties:
@@ -3444,6 +3456,58 @@ components:
         timeZone:
           type: string
           description: IANA timezone the cut-off is compared in
+    SmsMessageView:
+      description: "A text to a reseller, without its number or words"
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum:
+          - confirmed
+          - cancelled
+        state:
+          type: string
+          description: "Sent when Semaphore took it. Unknown when nobody can tell\
+            \ whether it did: it is not sent again"
+          enum:
+          - waiting
+          - sent
+          - failed
+          - unknown
+          - not_sent
+        reason:
+          type:
+          - string
+          - "null"
+          description: Null unless it was not sent
+          enum:
+          - switched_off
+          - blocked
+          - not_connected
+          - overtaken
+          - expired
+          - limit
+          - no_number
+          - refused_text
+        at:
+          type: string
+          description: When the order was confirmed or cancelled
+          format: date-time
+        orderId:
+          type: integer
+          format: int64
+        orderNumber:
+          type: integer
+          format: int64
+        resellerId:
+          type: integer
+          format: int64
+        resellerName:
+          type: string
+          description: The name of the reseller now
     SmsView:
       description: The business's Semaphore account
       type: object
@@ -8165,6 +8229,39 @@ paths:
         "400":
           description: Bad Request
       summary: Connect
+      security:
+      - SecurityScheme: []
+  /api/sms-messages:
+    get:
+      description: "The texts to resellers and what became of each, newest first"
+      tags:
+      - Owner Resource
+      parameters:
+      - description: The nextCursor of the previous page
+        name: after
+        in: query
+        schema:
+          type: string
+      - description: "Rows in the page, 1 to 200"
+        schema:
+          maximum: 200
+          minimum: 1
+          type: integer
+          default: 50
+        name: limit
+        in: query
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageMessage"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Page
       security:
       - SecurityScheme: []
   /api/staff:

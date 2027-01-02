@@ -16,4 +16,22 @@ public final class SmsRecords {
    */
   public record Connection(
       boolean available, boolean connected, String senderName, Instant connectedAt) {}
+
+  /**
+   * A text to a reseller, named as they and the order are now. It says neither the number nor the
+   * words.
+   *
+   * @param reason null unless it was skipped
+   * @param at when the order was confirmed or cancelled
+   */
+  public record Message(
+      long id,
+      SmsRules.Kind kind,
+      SmsRules.State state,
+      SmsRules.Reason reason,
+      Instant at,
+      long orderId,
+      long orderNumber,
+      long resellerId,
+      String resellerName) {}
 }

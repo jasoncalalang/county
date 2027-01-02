@@ -34,6 +34,7 @@ public record SmsDue(
     if (!connected) return Optional.of(Reason.NOT_CONNECTED);
     if (kind == Kind.CONFIRMED && order != OrderRules.Status.CONFIRMED)
       return Optional.of(Reason.OVERTAKEN);
+    if (earlierThatDay >= SmsRules.A_DAY) return Optional.of(Reason.LIMIT);
     if (number.isEmpty()) return Optional.of(Reason.NO_NUMBER);
     if (!SmsText.sendable(words)) return Optional.of(Reason.REFUSED_TEXT);
     return Optional.empty();

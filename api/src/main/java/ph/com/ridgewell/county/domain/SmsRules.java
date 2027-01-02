@@ -18,6 +18,13 @@ public final class SmsRules {
   /** So long after what it tells of a text still goes: one of the evening does in the morning. */
   private static final Duration WORTH = Duration.ofHours(18);
 
+  /**
+   * So many texts of one reseller in a Manila day go: each is a credit of the business. They are
+   * counted among those committed when a round looks, so two made at the same moment can make it one
+   * more.
+   */
+  static final int A_DAY = 6;
+
   /** Longest county waits for a whole answer of Semaphore's. */
   public static final Duration DEADLINE = Duration.ofSeconds(8);
 

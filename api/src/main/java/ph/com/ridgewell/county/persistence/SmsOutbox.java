@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.ResellerStatus;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsDue;
@@ -26,6 +27,9 @@ public class SmsOutbox {
       where state = :pending and not_before <= :now
       order by not_before, id limit 1
       """;
+
+  private static final String EARLIER_THAT_DAY =
+      "tenantId = ?1 and resellerId = ?2 and id < ?3 and at >= ?4 and at < ?5";
 
   @Inject Clock clock;
   @Inject SmsConnectionStore connections;
@@ -83,9 +87,20 @@ public class SmsOutbox {
         reseller.currentStatus() == ResellerStatus.BLOCKED,
         connected,
         order.currentStatus(),
-        0,
+        earlierThatDay(message),
         SmsRules.number(reseller.mobile),
         words(kind, order));
+  }
+
+  private static long earlierThatDay(SmsMessage message) {
+    var day = message.at.atZone(Manila.ZONE).toLocalDate();
+    return SmsMessage.count(
+        EARLIER_THAT_DAY,
+        message.tenantId,
+        message.resellerId,
+        message.id,
+        day.atStartOfDay(Manila.ZONE).toInstant(),
+        day.plusDays(1).atStartOfDay(Manila.ZONE).toInstant());
   }
 
   private static String words(Kind kind, SalesOrder order) {

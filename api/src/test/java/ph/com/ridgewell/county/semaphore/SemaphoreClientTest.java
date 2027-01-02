@@ -21,15 +21,15 @@ import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.Secret;
 import ph.com.ridgewell.county.domain.SmsRules;
 import ph.com.ridgewell.county.domain.SmsRules.State;
-import ph.com.ridgewell.county.semaphore.SemaphoreClient.Receipt;
+import ph.com.ridgewell.county.semaphore.SemaphoreClient.Outcome;
 import ph.com.ridgewell.county.semaphore.SemaphoreFailure.Kind;
 
 /** What is sent to Semaphore, and what county makes of its answers (plan PI19, C-N1, T13, T22). */
 class SemaphoreClientTest {
   private static final Duration DEADLINE = Duration.ofSeconds(1);
   private static final Secret KEY = new Secret(FakeSemaphore.key('k'));
-  private static final Receipt UNKNOWN = new Receipt(State.UNKNOWN, null);
-  private static final Receipt FAILED = new Receipt(State.FAILED, null);
+  private static final Outcome UNKNOWN = new Outcome(State.UNKNOWN, null);
+  private static final Outcome FAILED = new Outcome(State.FAILED, null);
 
   private static final FakeSemaphore SEMAPHORE = new FakeSemaphore();
   private static SemaphoreClient client;
@@ -51,7 +51,7 @@ class SemaphoreClientTest {
     SEMAPHORE.reset();
   }
 
-  private static Receipt send() {
+  private static Outcome send() {
     return client.send(KEY, null, "639171234567", "Order 1");
   }
 
@@ -59,8 +59,8 @@ class SemaphoreClientTest {
   void aTextIsAFormWithTheKeyInItsBodyAndASenderOnlyWhenThereIsOne() {
     String text = "Order 12 from Ni\u00F1a & Sons' = 1+1. Total P1,200.00.";
 
-    assertEquals(new Receipt(State.SENT, "1001"), client.send(KEY, "ROSA", "639171234567", text));
-    assertEquals(new Receipt(State.SENT, "1002"), client.send(KEY, null, "639171234568", text));
+    assertEquals(new Outcome(State.SENT, "1001"), client.send(KEY, "ROSA", "639171234567", text));
+    assertEquals(new Outcome(State.SENT, "1002"), client.send(KEY, null, "639171234568", text));
 
     var calls = SEMAPHORE.calls();
     assertEquals(2, calls.size());
@@ -79,8 +79,8 @@ class SemaphoreClientTest {
   }
 
   /** Every answer whose text is not what was expected, and what it was taken for. */
-  private static Map<String, Receipt> wrong(Map<String, Receipt> expected, int status) {
-    Map<String, Receipt> wrong = new LinkedHashMap<>();
+  private static Map<String, Outcome> wrong(Map<String, Outcome> expected, int status) {
+    Map<String, Outcome> wrong = new LinkedHashMap<>();
     for (var answer : expected.entrySet()) {
       SEMAPHORE.reset();
       SEMAPHORE.answers(SEND, status, answer.getKey());
@@ -93,15 +93,15 @@ class SemaphoreClientTest {
 
   @Test
   void onlyAnIdAndAStatusThatIsNotFailedMeanThatItWasSent() {
-    Map<String, Receipt> answers = new LinkedHashMap<>();
+    Map<String, Outcome> answers = new LinkedHashMap<>();
     for (String status : List.of("Queued", "Pending", "Sent", "queued", "PENDING", "sent"))
-      answers.put("[" + message(7, status) + "]", new Receipt(State.SENT, "7"));
-    answers.put("[" + message("\"1234567\"", "Sent") + "]", new Receipt(State.SENT, "1234567"));
+      answers.put("[" + message(7, status) + "]", new Outcome(State.SENT, "7"));
+    answers.put("[" + message("\"1234567\"", "Sent") + "]", new Outcome(State.SENT, "1234567"));
     answers.put(
         "[" + message("\"" + "9".repeat(40) + "\"", "Sent") + "]",
-        new Receipt(State.SENT, "9".repeat(40)));
+        new Outcome(State.SENT, "9".repeat(40)));
     answers.put(
-        "[" + message(7, "Sent") + "," + message(8, "Failed") + "]", new Receipt(State.SENT, "7"));
+        "[" + message(7, "Sent") + "," + message(8, "Failed") + "]", new Outcome(State.SENT, "7"));
     for (String status : List.of("Failed", "failed", "Refunded", "REFUNDED"))
       answers.put("[" + message(7, status) + "]", FAILED);
     for (String unclear :
@@ -134,7 +134,7 @@ class SemaphoreClientTest {
     String sent = "[" + message(7, "Sent") + "]";
     for (int status : new int[] {301, 302, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503})
       assertEquals(Map.of(), wrong(Map.of(sent, UNKNOWN), status), "status " + status);
-    assertEquals(Map.of(), wrong(Map.of(sent, new Receipt(State.SENT, "7")), 201));
+    assertEquals(Map.of(), wrong(Map.of(sent, new Outcome(State.SENT, "7")), 201));
   }
 
   @Test

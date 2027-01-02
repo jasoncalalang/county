@@ -40,8 +40,8 @@ public class SemaphoreClient {
   /** What Semaphore calls a text or an account. */
   private static final Pattern ID = Pattern.compile("[0-9]{1,40}");
 
-  private static final Receipt UNKNOWN = new Receipt(State.UNKNOWN, null);
-  private static final Receipt FAILED = new Receipt(State.FAILED, null);
+  private static final Outcome UNKNOWN = new Outcome(State.UNKNOWN, null);
+  private static final Outcome FAILED = new Outcome(State.FAILED, null);
 
   private final HttpClient http =
       HttpClient.newBuilder()
@@ -70,7 +70,7 @@ public class SemaphoreClient {
    *
    * @param ref what Semaphore calls it; null unless it was sent
    */
-  public record Receipt(State state, String ref) {}
+  public record Outcome(State state, String ref) {}
 
   /**
    * Sends one text once. Semaphore has no key by which a request sent again is the same one, and
@@ -79,7 +79,7 @@ public class SemaphoreClient {
    *
    * @param sender a sender name of the account; null for the one it has
    */
-  public Receipt send(Secret key, String sender, String number, String text) {
+  public Outcome send(Secret key, String sender, String number, String text) {
     Map<String, String> fields = new LinkedHashMap<>();
     fields.put("apikey", key.reveal());
     fields.put("number", number);
@@ -91,7 +91,7 @@ public class SemaphoreClient {
                 .POST(HttpRequest.BodyPublishers.ofString(form(fields)))
                 .build())
         .filter(answer -> answer.statusCode() / 100 == 2)
-        .map(answer -> receipt(json(answer).path(0)))
+        .map(answer -> outcome(json(answer).path(0)))
         .orElse(UNKNOWN);
   }
 
@@ -118,12 +118,12 @@ public class SemaphoreClient {
   }
 
   /** What Semaphore says of the one text it was asked for. */
-  private static Receipt receipt(JsonNode told) {
+  private static Outcome outcome(JsonNode told) {
     String id = told.path("message_id").asText();
     return switch (told.path("status").asText().toLowerCase(Locale.ROOT)) {
       case "failed", "refunded" -> FAILED;
       case "queued", "pending", "sent" ->
-          ID.matcher(id).matches() ? new Receipt(State.SENT, id) : UNKNOWN;
+          ID.matcher(id).matches() ? new Outcome(State.SENT, id) : UNKNOWN;
       default -> UNKNOWN;
     };
   }

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.NotificationRules;
+import ph.com.ridgewell.county.domain.NotificationRules.EmailDay;
 import ph.com.ridgewell.county.mail.Mailbox;
 
 /** Makes of something that happened the emails that are to go of it (ADR 0028). */
@@ -21,6 +22,10 @@ public class EmailFanOut {
 
   private static final String EARLIER_THAT_DAY =
       "tenantId = ?1 and resellerId = ?2 and id < ?3 and at >= ?4 and at < ?5";
+
+  private static final String MADE_THAT_DAY =
+      "notificationId in (select n.id from Notification n"
+          + " where n.tenantId = ?1 and n.at >= ?2 and n.at < ?3";
 
   private static final String SEEN_TO =
       "update notification set dispatched_at = :now where id = :id";
@@ -45,11 +50,7 @@ public class EmailFanOut {
   }
 
   private void seeTo(Notification event, Instant now) {
-    if (mailbox.available()
-        && NotificationRules.worthEmail(event.at, now)
-        && withinTheDaysLimit(event))
-      for (long user : NotificationSetting.wantEmail(event.tenantId))
-        EmailDelivery.of(event, user, now).persist();
+    if (mailbox.available() && NotificationRules.worthEmail(event.at, now)) makeEmails(event, now);
     Notification.getEntityManager()
         .createNativeQuery(SEEN_TO)
         .setParameter("now", now)
@@ -57,17 +58,26 @@ public class EmailFanOut {
         .executeUpdate();
   }
 
-  /** Whether few enough events of the same reseller came before it in its day. */
-  private static boolean withinTheDaysLimit(Notification event) {
+  /** For everyone who wants it, or for nobody when the day has no room for that many. */
+  private static void makeEmails(Notification event, Instant now) {
+    var wanting = NotificationSetting.wantEmail(event.tenantId);
+    if (NotificationRules.makesEmail(dayOf(event), wanting.size()))
+      for (long user : wanting) EmailDelivery.of(event, user, now).persist();
+  }
+
+  private static EmailDay dayOf(Notification event) {
     var day = event.at.atZone(Manila.ZONE).toLocalDate();
-    long earlier =
+    var from = day.atStartOfDay(Manila.ZONE).toInstant();
+    var to = day.plusDays(1).atStartOfDay(Manila.ZONE).toInstant();
+    return new EmailDay(
         Notification.count(
-            EARLIER_THAT_DAY,
+            EARLIER_THAT_DAY, event.tenantId, event.resellerId, event.id, from, to),
+        EmailDelivery.count(MADE_THAT_DAY + ")", event.tenantId, from, to),
+        EmailDelivery.count(
+            MADE_THAT_DAY + " and n.resellerId = ?4)",
             event.tenantId,
-            event.resellerId,
-            event.id,
-            day.atStartOfDay(Manila.ZONE).toInstant(),
-            day.plusDays(1).atStartOfDay(Manila.ZONE).toInstant());
-    return earlier < NotificationRules.EMAIL_EVENTS_A_DAY;
+            from,
+            to,
+            event.resellerId));
   }
 }

@@ -12,14 +12,15 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.persistence.DispatchLog;
 import ph.com.ridgewell.county.persistence.OnlineLog;
 
 /**
- * The production sources print nothing, and one of them logs (plan PI4, threat A8; plan PI17, 3.8).
- * Search text, cursors, mobile numbers, order links and keys reach the application in request
- * addresses and bodies; with one logger in {@code src/main}, whose methods take only numbers and
- * enums, none of them can end in a log from this code. Framework logs are limited in {@code
- * application.properties}.
+ * The production sources print nothing, and two of them log (plan PI4, threat A8; plan PI17, 3.8;
+ * plan PI19, B-G1). Search text, cursors, mobile numbers, order links and keys reach the application
+ * in request addresses and bodies; with two loggers in {@code src/main}, whose methods take only
+ * numbers and enums, none of them can end in a log from this code. Framework logs are limited in
+ * {@code application.properties}.
  */
 class NoLoggingTest {
   private static final Path MAIN = Path.of("src/main/java");
@@ -45,24 +46,29 @@ class NoLoggingTest {
   }
 
   @Test
-  void oneFileUnderSrcMainNamesALoggerAndNonePrints() throws IOException {
+  void twoFilesUnderSrcMainNameALoggerAndNonePrints() throws IOException {
     assertEquals(
-        List.of("ph/com/ridgewell/county/persistence/OnlineLog.java"), files(LOGGING));
+        List.of(
+            "ph/com/ridgewell/county/persistence/DispatchLog.java",
+            "ph/com/ridgewell/county/persistence/OnlineLog.java"),
+        files(LOGGING));
     assertEquals(List.of(), files(PRINTING));
   }
 
   @Test
-  void theOneThatLogsTakesOnlyNumbersAndEnums() {
+  void thoseThatLogTakeOnlyNumbersAndEnums() {
     List<String> found = new ArrayList<>();
-    int methods = 0;
-    for (Method method : OnlineLog.class.getDeclaredMethods()) {
-      if (method.isSynthetic()) continue;
-      methods++;
-      for (Class<?> type : method.getParameterTypes())
-        if (type != long.class && type != int.class && !type.isEnum())
-          found.add(method.getName() + " takes " + type.getName());
+    for (Class<?> logs : List.of(DispatchLog.class, OnlineLog.class)) {
+      int methods = 0;
+      for (Method method : logs.getDeclaredMethods()) {
+        if (method.isSynthetic()) continue;
+        methods++;
+        for (Class<?> type : method.getParameterTypes())
+          if (type != long.class && type != int.class && !type.isEnum())
+            found.add(logs.getSimpleName() + "." + method.getName() + " takes " + type.getName());
+      }
+      assertTrue(methods > 0, logs.getSimpleName() + " has no method");
     }
-    assertTrue(methods > 0, "OnlineLog has no method");
     assertEquals(List.of(), found);
   }
 

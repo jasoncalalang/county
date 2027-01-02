@@ -50,8 +50,32 @@ final class NotificationApi {
         .post("/api/notifications/read");
   }
 
+  /** What the signed-in member gets by email. */
+  static Response settings() {
+    return given().basePath("").get("/api/notifications/settings");
+  }
+
+  /** The signed-in member wants email or not. */
+  static Response email(Object wanted) {
+    return sendSettings("{\"email\":" + wanted + "}");
+  }
+
+  /** The same with this body. */
+  static Response sendSettings(String body) {
+    return given()
+        .basePath("")
+        .contentType("application/json")
+        .body(body)
+        .put("/api/notifications/settings");
+  }
+
   /** Places an order of so many of a product under this key. */
   static Response place(String token, long product, String quantity, UUID key) {
+    return place(token, product, quantity, key, "");
+  }
+
+  /** The same with this note, as JSON writes it. */
+  static Response place(String token, long product, String quantity, UUID key, String note) {
     return post(
         token,
         "orders",
@@ -59,7 +83,9 @@ final class NotificationApi {
             + CatalogFixtures.baseOf(product)
             + ",\"quantity\":"
             + quantity
-            + "}],\"idempotencyKey\":\""
+            + "}],\"note\":\""
+            + note
+            + "\",\"idempotencyKey\":\""
             + key
             + "\"}");
   }
@@ -72,6 +98,10 @@ final class NotificationApi {
         .extract()
         .jsonPath()
         .getLong("id");
+  }
+
+  static Response cancel(String token, long order) {
+    return post(token, "orders/" + order + "/cancel", "{}");
   }
 
   static Response accept(String token, long quote, UUID key) {

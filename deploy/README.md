@@ -47,11 +47,13 @@ commit SHA and `publicUrl` starts with `https://`.
 | `postgres.storageClass`, `postgres.size` | `longhorn`, `10Gi` | A2 |
 | `secrets.google`, `secrets.postgres`, `secrets.web` | `county-google`, `county-postgres`, `county-web` | names of Secrets that already exist |
 | `secrets.payments` | empty | the name of the Secret with the sealing key of online payments; empty: they are off (below) |
+| `secrets.mail` | empty | the name of the Secret with the mail server for email to members; empty: nobody can turn email on (below) |
 | `networkPolicy.enabled`, `networkPolicy.ingressNamespace` | `true`, `ingress-nginx` | |
 
 Environment variable names follow what the code reads today, not the `QUARKUS_*` and `API_INTERNAL_URL`
 names in the spec's tables: api `COUNTY_JDBC_URL`, `COUNTY_DB_USER`, `COUNTY_DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
-`COUNTY_PUBLIC_URL`, and with `secrets.payments` `COUNTY_SECRETS_KEY` and `COUNTY_SECRETS_KEY_PREVIOUS`; web `COUNTY_API_URL`, `AUTH_URL`, `AUTH_TRUST_HOST`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`,
+`COUNTY_PUBLIC_URL`, with `secrets.payments` `COUNTY_SECRETS_KEY` and `COUNTY_SECRETS_KEY_PREVIOUS`, and with `secrets.mail` `COUNTY_MAIL_HOST`, `COUNTY_MAIL_PORT`, `COUNTY_MAIL_USERNAME`,
+`COUNTY_MAIL_PASSWORD` and `COUNTY_MAIL_FROM`; web `COUNTY_API_URL`, `AUTH_URL`, `AUTH_TRUST_HOST`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`,
 `AUTH_GOOGLE_SECRET`, `PORT`, `HOSTNAME`. The root path, the `/q` path and Flyway are already in
 `application.properties`.
 
@@ -405,7 +407,33 @@ changed again once this release is back. A change of the key waits until then. V
 it answers PayMongo's events with 404, and after 3 that failed for good PayMongo switches the endpoint off. After rolling forward, switch the endpoint on again in PayMongo's dashboard if it is off, and press "Check now" on each order that shows an online payment that is not confirmed.
 Keep `V32__online_payment_connections.sql` and `V33__online_payment_sessions.sql` unchanged on `main` after a rollback.
 
+### Email to members
+
+A member can have what resellers and payers do mailed to their own Google account once the API has a mail server. Without one everything else works, and the API answers that email is not set up. Any SMTP provider will do: county names none.
+
+Set up first, outside county: an account with a provider, and on the domain of the sender's address the SPF or DKIM record that the provider asks for. Without one of them Gmail may refuse the emails or put them in spam.
+Then make the Secret, set `secrets.mail: county-mail` in the values of the deployment, and release:
+
+```bash
+read -rs MAIL_PASSWORD && kubectl -n county-demo create secret generic county-mail \
+  --from-literal=host=smtp.example.com --from-literal=port=587 --from-literal=username=county \
+  --from-literal=password="$MAIL_PASSWORD" --from-literal=from=county@example.com
+```
+
+- All five keys are needed: without one of them the new pod does not start ("couldn't find key") and the pod before goes on serving.
+- The port is the one that begins without TLS and offers STARTTLS, usually 587, not 465. The certificate has to be valid for `host`. Otherwise nothing is sent, and the server is told neither the login nor an address.
+- `from` is an address alone, with no name before it. It is what every email is from.
+- To change the login, make the Secret again and restart the deployment. To turn email off for everybody, set `secrets.mail` back to empty: the switches are kept.
+- The API reaches the server from the cluster, so a network that lets pods out only to some ports has to let them out to this one. The chart has no egress policy.
+
+**What the log says.** "Notifications by EMAIL: N were not sent in this round" from `DispatchLog`, with nothing about whom or why. They are tried again for 24 hours. A line every few minutes means that the server cannot be reached, has no STARTTLS or a certificate of another name, does not take the login, or takes longer than 10 seconds over an email: try the same five values with a mail client.
+It can also mean that a value of the Secret ends in a line break, as one made with `--from-file` can: each has to be exactly the value, so make it with `--from-literal` as above. With such a `from` members can still turn email on, but no email gets as far as the server.
+"Notifications by EMAIL: a round broke off" is a fault of county's or of the database, or the pod was stopped in the middle of a round, as at a deploy: what was in hand is taken up again after 10 minutes.
+
 ### Rolling back from the notifications release
+
+`V36__notification_emails.sql` adds two tables that only the email release knows. No statement is needed, before the rollback or after rolling forward: who has email on stays stored. The release before tells the members as it did and sends nothing. After rolling forward, what happened in the last 24 hours is mailed, and nothing older.
+V36 takes `notification` against whoever writes it until it is done: that is short, but it first waits for the open transactions that wrote it, and placements, cancellations, answers to quotes, delivery reports and online payments queue behind it. Keep it unchanged on `main` after a rollback.
 
 `V34__notifications.sql` adds two tables and `V35__notification_quotes.sql` a key to `quote`, so the release before starts on their schema and ignores them. No statement is needed, before the rollback or after rolling forward. What resellers and
 payers do while that release serves is told to nobody, also not later; what was told and what was read before is kept. V34 takes `sales_order`, and V35 `quote`, against whoever writes it until it is done: that is short, because nothing is filled, but each

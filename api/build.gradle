@@ -20,11 +20,19 @@ dependencies {
     implementation 'io.quarkus:quarkus-arc'
     implementation 'io.quarkus:quarkus-hibernate-orm'
     implementation 'io.quarkus:quarkus-rest'
+    implementation 'io.quarkus:quarkus-mailer'
     testImplementation 'io.quarkus:quarkus-junit'
     testImplementation 'io.quarkus:quarkus-test-security'
     testImplementation 'io.quarkus:quarkus-test-security-oidc'
     implementation 'org.flywaydb:flyway-database-postgresql'
     testImplementation 'io.rest-assured:rest-assured'
+}
+
+// The platform brings 4.5.36, which writes a line feed in the display name of an address into the SMTP
+// stream (CVE-2026-140858, GHSA-hcg4-59wg-g7rw). An enforced platform wins over a plain dependency,
+// so the version is forced. Drop this once the platform has 4.5.38 or later.
+configurations.configureEach {
+    resolutionStrategy.force 'io.vertx:vertx-mail-client:4.5.38'
 }
 
 group = 'ph.com.ridgewell'

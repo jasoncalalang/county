@@ -24,6 +24,7 @@ import ph.com.ridgewell.county.api.ContractOperations.Operation;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.persistence.NotificationMarks;
+import ph.com.ridgewell.county.persistence.NotificationSettings;
 
 /**
  * Who may call what, over the whole contract: every operation is tried as each kind of caller, and
@@ -33,6 +34,7 @@ import ph.com.ridgewell.county.persistence.NotificationMarks;
 class StaffAccessApiTest {
   @Inject AgroalDataSource source;
   @Inject NotificationMarks marks;
+  @Inject NotificationSettings settings;
 
   /** The operation with an empty body, or with everything it needs to be a valid request. */
   private static Response call(Operation operation, boolean valid) {
@@ -286,7 +288,9 @@ class StaffAccessApiTest {
               "payment_void",
               "payment_connection",
               "notification",
-              "notification_read"))
+              "notification_read",
+              "notification_setting",
+              "email_delivery"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -1371,9 +1375,11 @@ class StaffAccessApiTest {
       answer.then().statusCode(404).body("detail", is("Not found"));
     assertEquals(before, everythingOf(w));
     // AccessFilter answered those. Whoever is removed once it let them in gets this far.
-    var refusal =
-        assertThrows(Refusal.class, () -> marks.read("access-removed-notifications", 1));
-    assertEquals(Refusal.Kind.NOT_FOUND, refusal.kind());
+    String removed = "access-removed-notifications";
+    for (org.junit.jupiter.api.function.Executable change :
+        List.<org.junit.jupiter.api.function.Executable>of(
+            () -> marks.read(removed, 1), () -> settings.set(removed, true)))
+      assertEquals(Refusal.Kind.NOT_FOUND, assertThrows(Refusal.class, change).kind());
     assertEquals(before, everythingOf(w));
   }
 

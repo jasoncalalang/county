@@ -28,4 +28,12 @@ public final class NotificationRecords {
 
   /** How much a member has not read, {@link NotificationRules#UNREAD_MOST} for that or more. */
   public record Unread(long count) {}
+
+  /**
+   * What a member wants by email.
+   *
+   * @param email whether what happens is mailed to them
+   * @param emailAvailable whether this server can send any
+   */
+  public record Setting(boolean email, boolean emailAvailable) {}
 }

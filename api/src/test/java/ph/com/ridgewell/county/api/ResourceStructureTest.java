@@ -607,13 +607,15 @@ class ResourceStructureTest {
         "OwnerNotificationResource",
         "GET notifications",
         "GET notifications/count",
-        "POST notifications/read");
+        "POST notifications/read",
+        "GET notifications/settings",
+        "PUT notifications/settings");
   }
 
   /** Plan PI19, 3.7. */
   @Test
   void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
-    assertEquals(58, count(AccessTable.LEVELS, Access.MEMBER));
+    assertEquals(60, count(AccessTable.LEVELS, Access.MEMBER));
     assertEquals(65, count(AccessTable.LEVELS, Access.OWNER));
   }
 

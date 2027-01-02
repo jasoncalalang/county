@@ -50,6 +50,12 @@ final class NotificationFixtures {
   /** So many placements of an order of the shop's Rosa, told at this moment; their ids. */
   static List<Long> placements(Connection c, PaymentShop s, int count, Instant at)
       throws SQLException {
+    return placements(c, s.rosa(), count, at);
+  }
+
+  /** The same of an order of this reseller. */
+  static List<Long> placements(Connection c, PaymentShop.Buyer buyer, int count, Instant at)
+      throws SQLException {
     return TestSql.rows(
             c,
             "INSERT INTO notification(tenant_id,branch_id,reseller_id,kind,order_id,at)"
@@ -57,10 +63,22 @@ final class NotificationFixtures {
                 + " FROM sales_order o, generate_series(1, ?) WHERE o.id = ? RETURNING id",
             Timestamp.from(at),
             count,
-            s.rosa().placed())
+            buyer.placed())
         .stream()
         .map(TestSql::id)
         .toList();
+  }
+
+  /** A member turned email on at this moment. */
+  static void wantsEmail(Connection c, long tenant, long user, Instant at) throws SQLException {
+    TestSql.execute(
+        c,
+        "INSERT INTO notification_setting(tenant_id,user_id,email,changed_at) VALUES (?,?,true,?)"
+            + " ON CONFLICT (tenant_id,user_id) DO UPDATE SET email = true,"
+            + " changed_at = excluded.changed_at",
+        tenant,
+        user,
+        Timestamp.from(at));
   }
 
   /** A quote of 200.00 that was sent to a reseller of the shop and can be answered; its id. */

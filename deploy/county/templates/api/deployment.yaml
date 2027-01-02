@@ -42,6 +42,12 @@ spec:
             {{- include "county.secretEnv" (dict "name" "COUNTY_SECRETS_KEY" "secret" . "key" "COUNTY_SECRETS_KEY") | nindent 12 }}
             {{- include "county.secretEnv" (dict "name" "COUNTY_SECRETS_KEY_PREVIOUS" "secret" . "key" "COUNTY_SECRETS_KEY_PREVIOUS" "optional" true) | nindent 12 }}
             {{- end }}
+            {{- with .Values.secrets.mail }}
+            {{- $secret := . }}
+            {{- range list "host" "port" "username" "password" "from" }}
+            {{- include "county.secretEnv" (dict "name" (printf "COUNTY_MAIL_%s" (upper .)) "secret" $secret "key" .) | nindent 12 }}
+            {{- end }}
+            {{- end }}
           startupProbe:
             httpGet: {path: /q/health/started, port: 8080}
             periodSeconds: 5

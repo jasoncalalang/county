@@ -20,6 +20,9 @@ export COUNTY_PUBLIC_URL=http://localhost:3000
 Online payments are off without a sealing key. To try them, also set `COUNTY_SECRETS_KEY="$(openssl rand -base64 32)"`, and keep it: another key does
 not open what this one sealed.
 
+Email to members is off without a sender (PI19). To try the switch, also set `COUNTY_MAIL_FROM`, such as `county@example.test`. Dev mode then takes every email and sends none, and shows none either, because the log names no address.
+To have them sent, also set `QUARKUS_MAILER_MOCK=false` and `COUNTY_MAIL_HOST`, `COUNTY_MAIL_PORT`, `COUNTY_MAIL_USERNAME` and `COUNTY_MAIL_PASSWORD` of a server that offers STARTTLS with a certificate this machine trusts.
+
 Google OIDC verifies ID tokens and their audience. Owner calls use `Authorization:
 Bearer <Google ID token>`. There is no development authentication bypass in production
 code. Tests use Quarkus test-security annotations; this does not verify a live Google
@@ -83,7 +86,7 @@ Who may call what (PI5, ADR 0022): every operation of a signed-in resource carri
 (`Access`: `SIGNED_IN`, `MEMBER`, `OWNER`), and the single `AccessFilter` checks it before the body or any row is read.
 An operation with no `@Requires` is treated as owner-only, and `AccessTable` fails the build until it is declared. `GET /me`,
 `POST /tenants`, `GET /settings/preview`, `GET /invitations` and `POST /invitations/{id}/accept` are `SIGNED_IN` and need only a
-verified token; 58 operations are `MEMBER` (the owner or a staff member of the business); 65 are `OWNER` only (the 11 before staff,
+verified token; 60 operations are `MEMBER` (the owner or a staff member of the business); 65 are `OWNER` only (the 11 before staff,
 the four staff operations below, `GET /audit-log`, the five of the delivery calendar: `GET /settings/delivery-calendar`,
 `PUT /settings/delivery-calendar/cutoffs`, `PUT` and `DELETE /settings/delivery-calendar/blackouts/{date}` and
 `PUT /resellers/{id}/delivery-days`, the five reports: `GET /exports/orders`, `GET /exports/sales-by-reseller`,
@@ -116,7 +119,7 @@ whose token names a Workspace domain (`hd`): Google is authoritative for those. 
 `sub`, records the token's name and email on the user as `GET /me` does (so the owner's list names them even if they never open
 the dashboard), deletes the invitation, and is 409 ("You already belong to a business") for an owner or staff member whatever the id; an
 unclaimable token and an unknown, expired, cancelled or another person's invitation are one 404. The address is read from the token
-once, to match; no stored email ever decides who someone is or who may join, and nothing is logged or answered with an address. Removing a staff member
+once, to match; no stored email ever decides who someone is or who may join (it is also where a member's own notifications go, if they ask for it), and nothing is logged or answered with an address. Removing a staff member
 ends their access at their next call (404), deletes in the same transaction the business's invitations for the address county last
 saw for them (`app_user.email`, trimmed and lower-cased; an invitation to another address of theirs stays open), and keeps their
 name on the events they caused; links they saw keep working until the owner reissues them. Deploy note: rolling back from this release to the previous one while staff exist is not safe (that release
@@ -732,8 +735,8 @@ what an order owes. Connecting it: the three operations are `OWNER` only, in `Ow
 
 `paymongo/PayMongoClient` is the only code that calls PayMongo: 3 seconds to connect, 8 for the whole answer, at most 1 MiB of it, and no redirect is followed. What calls it has no transaction, so no lock
 and no connection to the database is held meanwhile. `SecretBox` seals with AES-256-GCM under `COUNTY_SECRETS_KEY`, for one business, one hook and one purpose, so a value copied elsewhere does not open. A start fails when
-that key, or `COUNTY_SECRETS_KEY_PREVIOUS`, is not 32 bytes in base64. Otherwise the start seals again under the current key what the one before sealed, and logs how many. That line is from `persistence/OnlineLog`, the only class that logs:
-its methods take only numbers and enums, and `NoLoggingTest` keeps every other source without a logger. In the code a key is a `Secret`, which prints as `[secret]`; only `SecretBox`, `PayMongoClient` and `PayMongoSignature` read its text.
+that key, or `COUNTY_SECRETS_KEY_PREVIOUS`, is not 32 bytes in base64. Otherwise the start seals again under the current key what the one before sealed, and logs how many. That line is from `persistence/OnlineLog`, one of the two classes that log
+(`DispatchLog` is the other, see Notifications): their methods take only numbers and enums, and `NoLoggingTest` keeps every other source without a logger. In the code a key is a `Secret`, which prints as `[secret]`; only `SecretBox`, `PayMongoClient` and `PayMongoSignature` read its text.
 
 Paying an order, by the reseller's link, in `ResellerPaymentResource`. An order can be paid online when it is not cancelled and not marked paid, owes 1.00 or more, and the business has an account
 whose stored values open. What is paid is all that the order owes, by QR Ph, on a page of PayMongo's.
@@ -765,9 +768,9 @@ when it was paid in test mode (`test_paid`); any later session of the order ends
 The tests run against `FakePayMongo`, on this machine, and nothing here has been tried with a real account.
 Deploy note: V33 only adds, so the previous release starts on it and ignores it; see "Online payments" in `deploy/README.md` before rolling back.
 
-Notifications (PI19, ADR 0028; V34 `notification` and `notification_read`, V35 its key to the quote): every member of a business is told of six things, all done by the other side. A reseller placed an order from their link (`order_placed`),
+Notifications (PI19, ADR 0028; V34 `notification` and `notification_read`, V35 its key to the quote, V36 `notification_setting` and `email_delivery`): every member of a business is told of six things, all done by the other side. A reseller placed an order from their link (`order_placed`),
 cancelled one (`order_cancelled`), accepted a quote (`quote_accepted`, with the order it placed, and no `order_placed` beside it), declined one (`quote_declined`) or reported a delivery (`discrepancy_reported`), or money came in online for an order, in live mode only (`paid_online`).
-Nobody is told of what a member did, of a request that was refused or of one that was sent again. What happened before this release is not made up for. All three operations are `MEMBER`, and a link has none.
+Nobody is told of what a member did, of a request that was refused or of one that was sent again. What happened before this release is not made up for. All five operations are `MEMBER`, and a link has none.
 - `GET /notifications?limit=&after=` is what happened in the last 30 days, newest first: `{items: [{id, kind, at, orderId, orderNumber, quoteId, quoteNumber, resellerId, resellerName, branchId, unread}], nextCursor}`. The order is null for a declined quote, and the quote but for an answer to one.
   The row holds ids, a kind and a time alone: the numbers and the name are read from the order, the quote and the reseller, so a name is the one the reseller has now. The branch is the order's; of a declined quote it is the one its reseller ordered from at that moment. Nothing is deleted after the 30 days.
 - `GET /notifications/count` is `{unread}`: how much of that the caller has not read, counted to 100. 100 means that or more.
@@ -775,8 +778,30 @@ Nobody is told of what a member did, of a request that was refused or of one tha
   An id of another business is a number like any other, and marks nothing of that business. A missing `upTo`, or one that is no id, is 422 on `upTo`; a whole number too large to be read as one is 400, with no field.
 - **A mark can pass one that comes in late.** A row has its id before its transaction commits, so one with a lower id can appear just after a member marked a higher one. It is then in the list as read, although nobody saw it arrive. This is accepted, with no lock for it (decision 23 of the plan).
 
-`Notices` writes the row in the transaction of what it tells of, from what the caller holds, so the two are saved or undone as one. `notification.dispatched_at` is for the release that sends emails: this one never writes it, and nothing reads it yet.
-Deploy note: V34 and V35 only add, so the previous release starts on them and ignores them; see "Rolling back from the notifications release" in `deploy/README.md`.
+`Notices` writes the row in the transaction of what it tells of, from what the caller holds, so the two are saved or undone as one. It sends nothing.
+
+Email, to a member who asks for it:
+- `GET /notifications/settings` is `{email, emailAvailable}`: whether the caller gets email, and whether this server can send any (`COUNTY_MAIL_FROM` is set). Off until they turn it on.
+- `PUT /notifications/settings` `{email}` turns the caller's own on or off, and answers the same. It names no user and no address: the address is the one of their Google account, as the last sign-in gave it. Anything but true or false is 422 on `email`; true is 503 when the server can send none, and false always works.
+  The audit log has no entry of it.
+- **Who gets one** is asked when it is made and again before every try, and a try that was given up is over and arrives no later: the owner, and each staff member, if their switch was set on since they last joined. Who was removed gets nothing more, and who joined again turns it on again; until then the settings say that it is off.
+- **What it says** (`domain/NotificationLetters`): what happened, the number of the order or quote, its delivery date, its page in the dashboard, and where to turn email off. Plain text. No name, note or amount, so nothing that anybody typed can reach a header. The sender is `COUNTY_MAIL_FROM` and nothing else.
+  A stored address that is not one address and nothing else gets no email (`NotificationRules.mailable`).
+- **How many**: of one reseller's events in a Manila day the first 10 make email, counted by id among those committed when a round looks, so one that commits late can make it one more.
+- **How long**: an event older than 24 hours makes none, and an email is tried for 24 hours: again after 1, 5 and 25 minutes, then every two hours. Without a mail server what happens is closed as it comes in, so nothing old goes out on the day there is one.
+- **It may arrive twice**, when a pod dies between the sending and the writing down: an email whose sending began 10 minutes ago and was not written down is begun again. So it may when the server had all of an email and said so only after the 10 seconds.
+
+Nothing is sent on a request. `DispatchTimer` runs a round 30 seconds after the one before (`county.dispatch.every`; empty in the tests, which run `EmailRound` themselves). `EmailFanOut` takes the oldest event that has no `notification.dispatched_at`, writes an `email_delivery` for each who gets it and sets the time; `EmailOutbox` takes one that is due and
+marks it `sending`; `mail/Mailbox` sends it with no transaction open; `EmailOutbox` writes down what came of it. A round sees to every event that waits, 1,000 at most, so that the many of one link that make no email hold up nobody's, and then sends 20 emails at most, oldest first over all businesses. So the emails of one link can go before a later one of another business: in a day 10 events times the members with email on, which with ten such members is 100 emails, or five rounds. Taking the businesses in turn would be the next step. `email_delivery` holds ids, a state and times: no address and no words. What went wrong is dropped at `Mailbox`, because it can name the address, so
+the log has one line for a round, such as "Notifications by EMAIL: 2 were not sent in this round" (`persistence/DispatchLog`), and the mailer's own logger is off.
+
+`mail/MailServer` gives each email a connection of its own and the server 10 seconds for all of it. Then it hangs up, wherever the two were, so nothing stays connected or queued: a server that stalls holds up no email after it, and none that was given up goes out later. It is county's own use of the client that `quarkus-mailer` brings, because Quarkus has no setting for it;
+the mailer of Quarkus itself only keeps the emails of dev mode and the tests (`quarkus.mailer.mock`).
+
+TLS is not a setting: a server that does not offer STARTTLS, or whose certificate is not its host's, is told neither the login nor the address. `quarkus-mailer` is from the platform, and `vertx-mail-client` is held at 4.5.38 in `build.gradle` until the platform has it (CVE-2026-140858).
+Never set an algorithm for the host's name on that client, and never give two clients one configuration: it checks the name only while none is set, and sets one itself (`EmailFailureApiTest` holds both).
+The tests use the mailer's mock, and `FakeSmtp` on this machine for a server that takes email over STARTTLS or fails, with certificates made for each run. No real provider has been tried.
+Deploy note: V34, V35 and V36 only add, so the previous release starts on them and ignores them; see "Email to members" and "Rolling back from the notifications release" in `deploy/README.md`.
 
 Imports (PI8 PR B; V17 `import_batch`): the owner creates products, or resellers, from the rows of a file. The API never sees the
 file: the dashboard reads the CSV and sends typed rows. `POST /imports/products` and `POST /imports/resellers`, both `OWNER` only, in
@@ -877,7 +902,7 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
   A business's `payment_connection` rows are written only under the business, for writing, which connecting and disconnecting a PayMongo account and, at a start, sealing again
   take alone, as a save of the settings does; they are not lock targets. A reseller's `payment_session` rows are written only under that reseller, for writing; the order is held as well, shared, where what it owes is read: in the first step of Pay, in a check and when money came. They are not
   lock targets either. Money that came takes the same two and writes as recording a payment does. No lock and no transaction is held during a call to PayMongo (PI17, ADR 0027).
-  `notification` and `notification_read` are not lock targets (PI19, ADR 0028). Telling the members is one insert after the last lock of what it tells of, and nothing locks or changes the row. Its keys take only key-share locks, on the order and the quote,
+  `notification_read` and `notification_setting` are not lock targets (PI19, ADR 0028), and on an order path `notification` is none: telling the members is one insert after the last lock of what it tells of, and nobody but a round (6 below) locks or changes the row. Its keys take only key-share locks, on the order and the quote,
   which `FOR NO KEY UPDATE` and `FOR SHARE` do not conflict with: it waits for no lock of an order path and holds none up, so it can close no circle, also where the order is held shared only, as when money came online. `NotificationLockTest` holds both ways.
   A mark is one statement on the caller's own row, and the only lock of its transaction.
 - Added lock targets (ADR 0015 in county-architecture): a row outside those four is
@@ -948,6 +973,10 @@ Do not log bearer tokens/order links. API responses are `no-store` with no refer
      Recording what was made holds the products of what was made and of every ingredient sent for sharing, by ascending id, and then their levels, tracked or
      not: what is tracked, the recipe and the clock are read after them. `production_run` and its lines are not a lock target: they are inserted under
      those levels, as the movements are, and never changed.
+
+  6. `notification` and `email_delivery` (PI19, ADR 0028): taken by the rounds of `DispatchTimer` alone, one row at a time and as the only lock of
+     the transaction, with `FOR UPDATE SKIP LOCKED`: a row that another round has in hand is left to it, so nothing ever waits for one (`EmailConcurrencyTest` runs a whole round
+     before each statement of another). No transaction and no lock is held during a call to the mail server.
 
   `discrepancy_report` and its lines are not a lock target: filing and resolving lock the order for
   writing (the reseller first, on a reseller's request) and nothing locks a report on its own; the

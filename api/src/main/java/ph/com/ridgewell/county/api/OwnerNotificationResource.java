@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -15,6 +16,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
@@ -22,6 +24,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
 import ph.com.ridgewell.county.persistence.NotificationLists;
 import ph.com.ridgewell.county.persistence.NotificationMarks;
+import ph.com.ridgewell.county.persistence.NotificationSettings;
 
 /** What a member is told of (ADR 0028). Tenant and member come from the verified subject. */
 @Path("/")
@@ -32,6 +35,7 @@ public class OwnerNotificationResource {
   @Inject SecurityIdentity identity;
   @Inject NotificationLists lists;
   @Inject NotificationMarks marks;
+  @Inject NotificationSettings settings;
   @Context UriInfo uri;
 
   private String subject() {
@@ -78,5 +82,27 @@ public class OwnerNotificationResource {
   public Response read(@NotNull @Valid NotificationInputs.ReadUpTo input) {
     marks.read(subject(), input.upTo());
     return Response.noContent().build();
+  }
+
+  @Requires(Access.MEMBER)
+  @GET
+  @Path("notifications/settings")
+  @Operation(description = "Whether the caller gets what happens by email")
+  public NotificationViews.Setting settings() {
+    return NotificationViews.setting(settings.of(subject()));
+  }
+
+  @Requires(Access.MEMBER)
+  @PUT
+  @Path("notifications/settings")
+  @Operation(
+      description =
+          "Turns the caller's own email on or off. It goes to the address of their Google account")
+  @APIResponse(
+      responseCode = "200",
+      content = @Content(schema = @Schema(implementation = NotificationViews.Setting.class)))
+  @APIResponse(responseCode = "503", description = "Email is not set up on this server")
+  public NotificationViews.Setting set(@NotNull @Valid NotificationInputs.EmailWanted input) {
+    return NotificationViews.setting(settings.set(subject(), input.email()));
   }
 }

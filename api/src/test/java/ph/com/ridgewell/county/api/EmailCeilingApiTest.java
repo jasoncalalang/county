@@ -173,4 +173,30 @@ class EmailCeilingApiTest {
       assertEquals(List.of(1L), EmailFixtures.emailsOf(c, events));
     }
   }
+
+  // A2: the ten events of a link that ten members want would be the whole day.
+  @Test
+  void oneLinkCannotUseUpTheDayOfItsBusiness() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var s = shop(c);
+      for (int i = 0; i < 9; i++)
+        NotificationFixtures.wantsEmail(
+            c, s.tenant(), EmailFixtures.staff(c, s, someone(), AT), AT);
+      for (int i = 0; i < 6; i++) {
+        long order = NotificationApi.placed(s.rosa().token(), s.ham());
+        NotificationApi.cancel(s.rosa().token(), order).then().statusCode(200);
+      }
+      long other = NotificationApi.placed(s.ben().token(), s.ham());
+
+      // Each sends 20.
+      for (int i = 0; i < 6; i++) assertEquals(0, round.run());
+
+      var events = NotificationFixtures.rows(c, s.tenant());
+      assertEquals(other, events.getLast().get("order_id"));
+      assertEquals(
+          List.of(10L, 10L, 10L, 10L, 10L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 10L),
+          EmailFixtures.emailsOf(c, events.stream().map(TestSql::id).toList()));
+      assertEquals(60, mailbox.getTotalMessagesSent());
+    }
+  }
 }

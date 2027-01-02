@@ -79,6 +79,15 @@ class NotificationRulesTest {
     assertFalse(NotificationRules.makesEmail(new EmailDay(0, 98, 0), 3));
   }
 
+  // Plan SF8, A2. A business has 51 members at most, so a first event always fits.
+  @Test
+  void oneResellersEventsMakeAtMostHalf() {
+    assertTrue(NotificationRules.makesEmail(new EmailDay(4, 40, 40), 10));
+    assertFalse(NotificationRules.makesEmail(new EmailDay(4, 41, 41), 10));
+    assertTrue(NotificationRules.makesEmail(new EmailDay(0, 0, 0), 51));
+    assertFalse(NotificationRules.makesEmail(new EmailDay(1, 51, 51), 51));
+  }
+
   // B-R1
   @Test
   void anEmailThatDidNotGoWaitsLongerEachTimeAndTwoHoursAtMost() {

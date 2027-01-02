@@ -1027,11 +1027,11 @@ changed by any of them.
    (`EmailConcurrencyTest`, `DispatchTimerApiTest`).
 4. Answered by the `M` tests of A, B and C: the lock arguments of the six migrations hold.
 5. The research note's prices and free tiers, read once on 2027-01-01.
-6. Of the screens, until D and E are built: that `COUNTY_DISPATCH_EVERY=2S` and
-   `COUNTY_SEMAPHORE_API_URL` reach the API of the real-stack run as `COUNTY_PAYMONGO_API_URL` does;
-   that the wider font of the second browser run leaves "Notifications" and its pill in view at 390 px
-   beside "Orders" with a count. If it does not, the builder says so and keeps decision 27: the link
-   is then reached by scrolling the row, as every link after the third is.
+6. Of the screens, until E is built: that `COUNTY_DISPATCH_EVERY=2S` and
+   `COUNTY_SEMAPHORE_API_URL` reach the API of the real-stack run as `COUNTY_PAYMONGO_API_URL` does.
+   Answered by PR D: the wider font of the second browser run leaves "Notifications" and its pill in
+   view at 390 px beside "Orders" with a count. At 1280 px twelve links with two counts did not fit
+   the bar, which this plan had not seen, so each has less room beside it from 900 px up.
 7. No attribute stops every browser from offering to keep what is typed into a password field. The
    key field is as the PayMongo one, which the reviews of PI17 passed.
 

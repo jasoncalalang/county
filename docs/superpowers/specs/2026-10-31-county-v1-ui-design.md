@@ -120,8 +120,8 @@ no image.
 
 | Component | Shape | Notes |
 |---|---|---|
-| App bar | Two rows. First the county symbol, 24 px, then the business name on the left, and Sign out on the right. Then the navigation. | Eleven links do not fit beside a name, and this way the name and Sign out keep their place at every width. |
-| Navigation | Orders, Quotes, Delivery reports, Production run, Resellers, Products, Stock; then, apart at the end and 14 px, Settings, Staff, Audit log, Reports | The day's work first, what runs the business after it. Staff get the first group only. Links are `ink-muted`, 44 px tall; the current one is `ink`, 600, over a line of 3 px in `accent`. |
+| App bar | Two rows. First the county symbol, 24 px, then the business name on the left, and Sign out on the right. Then the navigation. | Twelve links do not fit beside a name, and this way the name and Sign out keep their place at every width. |
+| Navigation | Orders, Notifications, Quotes, Delivery reports, Production run, Resellers, Products, Stock; then, apart at the end and 14 px, Settings, Staff, Audit log, Reports | The day's work first, what runs the business after it. Staff get the first group only. Links are `ink-muted`, 44 px tall; the current one is `ink`, 600, over a line of 3 px in `accent`. Orders and Notifications carry a count: what is to confirm, and what the member has not read ("99+" from 100). Each link has 6 px on each side from 900 px up, and 10 px below. |
 | Page header | `title`, then the page's control row | Control row holds the date picker or the Add button. |
 | Date picker | `‹` Wed, 5 Nov 2026 `›` plus a native date input | Arrows step to the previous or next configured delivery day. |
 | Status chips | All 3 · Placed 1 · Confirmed 2 · Delivered 0 · Cancelled 0 | Single select. Counts come from the loaded list. The pressed chip is white on `ink`: it is a filter, not the main action. |
@@ -136,7 +136,7 @@ no image.
 | Toast | Bottom centre, `ink` on `surface`, 4 s | "Order #3 confirmed", "This order is now confirmed". |
 | Form field | `label` above, input 44 px with a `border-control` edge, hint or error below in `small` | Error text in `danger`, input border in `danger`. |
 | Link reveal | Monospace link in a bordered box with Copy link and Copy message | Shown after adding a reseller and from the row's Link action. |
-| Toggle | Active or Inactive as a switch with the word beside it; `accent` when on, `border-control` when off | Products and nothing else. |
+| Toggle | Active or Inactive as a switch with the word beside it; `accent` when on, `border-control` when off | Products, and a member's own email on Notifications ("On" or "Off"). |
 | Empty state | Centred `heading`, one `body` line, one primary button | Text per screen in section 6. |
 | Freshness line | "Updated 12 seconds ago" under a polled list | Turns to "Could not refresh, retrying" in `danger` after two failed polls. |
 
@@ -395,7 +395,7 @@ supplier." in `body`, centred, HTTP 404. No business name, no other link.
 
 - Every control is reachable by keyboard; focus ring as in section 3.
 - "Skip to content" comes before the app bar of the dashboard and is seen
-  when it is focused: eleven links are too many to pass on every page.
+  when it is focused: twelve links are too many to pass on every page.
 - Every dashboard page has the title of its section, "Orders, county", so
   that tabs and the browser's history tell them apart. It does not have the
   business: the server that gives the title does not know it, and Next.js puts

@@ -21,11 +21,13 @@ import ph.com.ridgewell.county.semaphore.SemaphoreClient;
 /** The short transactions around the sending of a text, which has none of its own (ADR 0028). */
 @ApplicationScoped
 public class SmsOutbox {
+  /** One that another round has in hand is left to it: nobody waits. */
   private static final String DUE =
       """
       select * from sms_message
       where state = :pending and not_before <= :now
       order by not_before, id limit 1
+      for update skip locked
       """;
 
   private static final String EARLIER_THAT_DAY =

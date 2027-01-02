@@ -25,10 +25,10 @@ export function TextMessagesSection() {
     reload();
   }
 
-  /** The button that asked to disconnect is gone with the account, so the keyboard goes to the heading. */
+  /** The question and the button that asked it are gone with the account: a keyboard that was there goes to the heading. */
   function ended(now: SmsView) {
     flushSync(() => saved(now));
-    heading.current?.focus();
+    if (document.activeElement?.contains(heading.current)) heading.current?.focus();
   }
 
   return (

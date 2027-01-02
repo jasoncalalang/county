@@ -155,4 +155,22 @@ class EmailCeilingApiTest {
       assertEquals(3, mailbox.getTotalMessagesSent());
     }
   }
+
+  // A3
+  @Test
+  void aBusinessAtItsCeilingLeavesAnothersEmailGoing() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      var full = shop(c);
+      EmailFixtures.made(c, full.ben(), 100, AT);
+      var refused = NotificationFixtures.placements(c, full, 1, AT);
+      var other = shop(c);
+      var events = NotificationFixtures.placements(c, other, 1, AT);
+
+      assertEquals(0, round.run());
+
+      assertEquals(1, mailbox.getTotalMessagesSent());
+      assertEquals(List.of(0L), EmailFixtures.emailsOf(c, refused));
+      assertEquals(List.of(1L), EmailFixtures.emailsOf(c, events));
+    }
+  }
 }

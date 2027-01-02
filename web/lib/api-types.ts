@@ -247,6 +247,8 @@ export interface ResellerView {
    */
   owed?: number | null;
   credit?: number | null;
+  /** Whether they get a text when their order is confirmed or cancelled (plan PI19). Absent from an API release before texts. */
+  sms?: boolean;
 }
 
 export interface PriceTierView {

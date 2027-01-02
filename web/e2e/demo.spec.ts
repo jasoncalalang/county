@@ -11587,3 +11587,137 @@ test("texts: where the server keeps no key, or the account cannot be read, the s
   await expect(status).toHaveText("Could not load text messages, try again");
   await expect(key).toHaveCount(0);
 });
+
+// E-E2: a reseller's texts are on their row, where whoever they ask looks.
+const START_TEXTS = /\/api\/resellers\/\d+\/sms\/start$/;
+const STOP_TEXTS = /\/api\/resellers\/\d+\/sms\/stop$/;
+
+/** The row or the card of a reseller, whichever this width shows, and what it has of texts. */
+function textsOf(page: Page, name: string) {
+  const row = page.locator("tbody tr, main li").filter({ hasText: name, visible: true });
+  const button = (label: string) => row.getByRole("button", { name: label, exact: true });
+  return { row, line: row.getByText("Texts on", { exact: true }), turnOn: button("Turn on texts"), stop: button("Stop texts") };
+}
+const turnOnDialog = (page: Page, name: string) => page.getByRole("dialog", { name: `Turn on texts for ${name}?`, exact: true });
+
+/** Each press that reached the API, as `start` or `stop`. */
+function textPresses(page: Page): string[] {
+  const presses: string[] = [];
+  page.on("request", (r) => {
+    const press = /\/resellers\/\d+\/sms\/(start|stop)$/.exec(new URL(r.url()).pathname);
+    if (press) presses.push(press[1]);
+  });
+  return presses;
+}
+
+for (const width of [1280, PHONE]) {
+  test(`texts: the owner turns a reseller's texts on behind a dialog that says who pays, and stops them with one press, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const [link] = await freshBusiness(request, CALENDAR_SEED);
+    await placeOrder(request, link, ORDINARY_LINES);
+    const page = await signedIn(browser, baseURL!, width);
+    const errors = failures(page);
+    const presses = textPresses(page);
+    await page.goto("/resellers");
+    const { row, line, turnOn, stop } = textsOf(page, "Aling Rosa");
+    const first = row.getByRole("button", { name: "Link", exact: true });
+    await expect(turnOn).toBeVisible();
+    await expect(line).toHaveCount(0);
+    await expect(stop).toHaveCount(0);
+    await expectFits(page, "Resellers with texts off");
+
+    await turnOn.click();
+    const dialog = turnOnDialog(page, "Aling Rosa");
+    await expect(dialog).toContainText("They get a text at 0917 123 4567 when you confirm or cancel their order.");
+    await expect(dialog).toContainText("Semaphore charges your account for each text. Nothing goes out until a Semaphore account is connected in Settings.");
+    await expect(dialog).toContainText("If they ask you to stop, press “Stop texts” on their row.");
+    await expectDialogFits(page, dialog, "Turn on texts");
+    await shot(page, `texts-turn-on-${width}`);
+    await dialog.getByRole("button", { name: "Keep off", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(turnOn).toBeFocused();
+    await expect(line).toHaveCount(0);
+    expect(presses, "Keep off").toEqual([]);
+
+    const started = await holdAnswer(page, "POST", START_TEXTS);
+    await turnOn.click();
+    const yes = dialog.getByRole("button", { name: "Turn on", exact: true });
+    await yes.click();
+    await expect(yes).toBeDisabled();
+    await yes.click({ force: true });
+    started();
+    await expect(line).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("Texts turned on for Aling Rosa", { exact: true })).toBeVisible();
+    await expect(turnOn).toHaveCount(0);
+    await expect(first, "the button that asked is gone").toBeFocused();
+    await expect(row, "what only the list knows").not.toContainText("No orders yet");
+    if (width === PHONE) for (const [what, part] of Object.entries({ "the line": line, "Stop texts": stop })) await expectInView(part, what);
+    await expectFits(page, "Resellers with texts on");
+    await shot(page, `texts-on-${width}`);
+
+    const stopped = await holdAnswer(page, "POST", STOP_TEXTS);
+    await stop.press("Enter");
+    await expect(stop).toBeDisabled();
+    await stop.click({ force: true });
+    stopped();
+    await expect(line).toHaveCount(0);
+    await expect(page.getByText("Texts stopped for Aling Rosa", { exact: true })).toBeVisible();
+    await expect(turnOn).toBeVisible();
+    await expect(first).toBeFocused();
+    expect(presses, "one request for each press").toEqual(["start", "stop"]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("texts: a refusal changes nothing on the row, says so, and leaves the keyboard at the button", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/resellers");
+  const { line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  const again = page.getByText("Could not save, try again", { exact: true });
+  const gone = (route: { abort: () => Promise<void> }) => route.abort();
+  await expect(turnOn).toBeVisible();
+  await turnOn.click();
+  const dialog = turnOnDialog(page, "Aling Rosa");
+  const yes = dialog.getByRole("button", { name: "Turn on", exact: true });
+  await page.route(START_TEXTS, gone);
+  await yes.click();
+  await expect(again).toHaveCount(1);
+  await expect(yes).toBeFocused();
+  await page.unroute(START_TEXTS, gone);
+  // The role changed meanwhile: the API decides.
+  await asMember(request, "staff");
+  await yes.click();
+  await expect(page.getByText("Only the owner can do this", { exact: true })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await asMember(request, "owner");
+  await yes.click();
+  await expect(line).toBeVisible();
+
+  await expect(again, "the first one has gone").toHaveCount(0);
+  await page.route(STOP_TEXTS, gone);
+  await stop.click();
+  await expect(stop).toBeEnabled();
+  await expect(stop).toBeFocused();
+  await expect(again).toHaveCount(1);
+  await expect(line).toBeVisible();
+});
+
+test("texts: a reseller's name like markup is text on the row, in the question and in what is said after", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, { resellers: [[MARKUP, "0917 123 4567"]] });
+  const page = await signedIn(browser, baseURL!);
+  const expectText = markupCheck(page);
+  await page.goto("/resellers");
+  const { row, line, turnOn, stop } = textsOf(page, MARKUP);
+  await expect(row.getByText(MARKUP, { exact: true })).toBeVisible();
+  await expect(turnOn).toBeVisible();
+  await turnOn.click();
+  await expectText();
+  await turnOnDialog(page, MARKUP).getByRole("button", { name: "Turn on", exact: true }).click();
+  await expect(page.getByText(`Texts turned on for ${MARKUP}`, { exact: true })).toBeVisible();
+  await expect(line).toBeVisible();
+  await expectText();
+  await stop.click();
+  await expect(page.getByText(`Texts stopped for ${MARKUP}`, { exact: true })).toBeVisible();
+  await expectText();
+});

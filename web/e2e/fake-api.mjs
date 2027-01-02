@@ -53,8 +53,8 @@ function deliveryDate(days, blackouts, reseller = null) {
     if (effective.includes(iso) && !blackouts.some((b) => b.date === date)) return date;
   }
 }
-/** A reseller as an API from before the delivery calendar sends it: with no days, and at no branch. */
-const withoutDays = (r) => Object.fromEntries(Object.entries(r).filter(([key]) => !["deliveryDays", "branchId"].includes(key)));
+/** A reseller as an API from before the delivery calendar sends it: with no days, at no branch and with no texts. */
+const withoutDays = (r) => Object.fromEntries(Object.entries(r).filter(([key]) => !["deliveryDays", "branchId", "sms"].includes(key)));
 /** The delivery date of an order this reseller places now. */
 const calendarFor = (reseller) => branches.calendarOf(branches.byId(reseller.branchId));
 const dateFor = (reseller) => {
@@ -115,6 +115,7 @@ const OWNER_ONLY = [
   ["PUT", /^\/resellers\/\d+\/price-tier$/],
   ["PUT", /^\/resellers\/\d+$/],
   ["POST", /^\/resellers\/\d+\/(block|unblock)$/],
+  ["POST", /^\/resellers\/\d+\/sms\/start$/],
   ["PUT", /^\/settings$/],
   ["PUT", /^\/settings\/order-window$/],
   ["POST", /^\/branches$/],
@@ -642,7 +643,7 @@ const purchasing = fakePurchasing(() => db, {
 });
 const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView, ownerName: OWNER_NAME });
 const notifications = fakeNotifications(() => db, { send, problem, field, body, now: () => new Date(clockNow()).toISOString(), pageOf, resellerName });
-const sms = fakeSms(() => db, { send, problem, field, body, now, audit: audited });
+const sms = fakeSms(() => db, { send, problem, field, body, now, audit: audited, resellerView: (r) => ofOne(r) });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 const onlinePayments = fakeOnlinePayments(() => db, {
@@ -956,7 +957,7 @@ function addNotForSale(res, input) {
 }
 function addReseller(name, mobile, branchId) {
   const t = token();
-  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [], branchId };
+  const r = { id: db.nextId++, name, mobile, status: "invited", token: t, orderLink: `${process.env.PUBLIC_URL}/order/${t}`, linkExpiresAt: linkExpiry(), lastOrderAt: null, priceTierId: null, deliveryDays: [], branchId, sms: false };
   db.resellers.push(r);
   return r;
 }
@@ -1281,7 +1282,7 @@ createServer(async (req, res) => {
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
     if (onlinePayments.owns(path)) return onlinePayments.answer(req, res, path);
     if (notifications.owns(path)) return notifications.answer(req, res, url, path);
-    if (sms.owns(path)) return sms.answer(req, res);
+    if (sms.owns(path)) return sms.answer(req, res, path);
     if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.

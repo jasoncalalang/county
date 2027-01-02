@@ -1,5 +1,6 @@
-// Texts to resellers (plan PI19) of the in-memory API in fake-api.mjs: the business's Semaphore account. Nothing here
-// calls Semaphore: a key is taken for its form, and a test can have Semaphore refuse one or be down.
+// Texts to resellers (plan PI19) of the in-memory API in fake-api.mjs: the business's Semaphore account, and which
+// resellers have texts on. Nothing here calls Semaphore: a key is taken for its form, and a test can have Semaphore
+// refuse one or be down.
 
 const API_KEY = /^[A-Za-z0-9]{8,100}$/;
 const SENDER_NAME = /^[A-Za-z0-9]{1,11}$/;
@@ -7,8 +8,8 @@ const SENDER_NAME = /^[A-Za-z0-9]{1,11}$/;
 /** What a business has of it: no account yet, on a server that can keep a key, with Semaphore up and taking any key. */
 export const noSms = () => ({ available: true, connection: null, down: false, refuse: false });
 
-/** Texts over the fake's records: a business has them in `sms`. */
-export function fakeSms(db, { send, problem, field, body, now, audit }) {
+/** Texts over the fake's records: a business has them in `sms`. A reseller is answered as `resellerView` has them. */
+export function fakeSms(db, { send, problem, field, body, now, audit, resellerView }) {
   const sms = () => db().sms;
   /** Whether texts can go: not while the stored key cannot be read. */
   const connected = () => sms().available && sms().connection !== null;
@@ -39,12 +40,25 @@ export function fakeSms(db, { send, problem, field, body, now, audit }) {
     return send(res, 200, account());
   }
 
+  /** Turns a reseller's texts on or off: the audit log hears only of a change. */
+  function set(res, id, action) {
+    const reseller = db().resellers.find((r) => r.id === id);
+    if (!reseller) return problem(res, 404, "Not found");
+    const on = action === "start";
+    if (reseller.sms !== on) audit({ action: on ? "reseller_sms_started" : "reseller_sms_stopped", resellerName: reseller.name });
+    reseller.sms = on;
+    return send(res, 200, resellerView(reseller));
+  }
+
   const SETTINGS = "/settings/sms";
+  const SWITCH = /^\/resellers\/(\d+)\/sms\/(start|stop)$/;
   return {
-    owns: (path) => path === SETTINGS,
-    async answer(req, res) {
+    owns: (path) => path === SETTINGS || SWITCH.test(path),
+    async answer(req, res, path) {
       // An API of before texts has no such path.
       if (db().legacy) return problem(res, 404, "Not found");
+      const pressed = SWITCH.exec(path);
+      if (pressed) return set(res, Number(pressed[1]), pressed[2]);
       if (req.method === "PUT") return connect(res, (await body(req)) ?? {});
       return req.method === "DELETE" ? disconnect(res) : send(res, 200, account());
     },

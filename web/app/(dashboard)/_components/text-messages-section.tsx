@@ -78,7 +78,8 @@ function AccountForm({ connection, onSaved }: { connection: SmsView; onSaved: Ch
   const [errors, setErrors] = useState<SmsErrors>({});
   const [busy, setBusy] = useState(false);
 
-  // The router keeps a page it left, hidden and with what was typed: a key does not stay there, nor what was said of it.
+  // The router keeps a page it left, hidden and with what was typed: a key does not stay there, nor what was said of it by then.
+  // A refusal that comes after is there when the page is opened again.
   useEffect(() => {
     const typed = form.current;
     return () => {

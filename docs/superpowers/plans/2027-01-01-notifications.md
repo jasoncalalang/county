@@ -138,7 +138,7 @@ decides every right; a screen that hides a button is a courtesy, never the contr
 | T29 | The member's email address gets into an address bar, a tab's title, a request's address, a toast or the console | On this screen it is rendered as text in one place, from the shell's own read of `/me` (set-up and Staff show addresses too); no function of `web/lib` takes it but `emailSwitch`, which returns sentences | D-W5, D-E4 |
 | T30 | A signed-out visitor opens `/notifications` or `/settings/texts` and sees the dashboard's frame | `proxy.ts` lists both, in `DASHBOARD` and in the matcher | D-W6, D-E6, E-W4 |
 | T31 | "Mark all as read" marks what the member never saw | It sends the id of the newest row on the screen, never the count and never a number of its own | D-W4, D-E3 |
-| T32 | A double press, or two answers out of order, on the mark, the switch, Connect, Turn on or Stop | Each control is disabled until its answer came; after the mark, after the switch and after Connect, "Replace key" and Disconnect what they changed is read again, so an earlier read is dropped; the mark, start and stop are safe to repeat in the API | D-E3, D-E4, E-E1, E-E2 |
+| T32 | A double press, or two answers out of order, on the mark, the switch, Connect, Turn on or Stop | Each control is disabled until its answer came; after the mark, after the switch and after Connect, "Replace key" and Disconnect what they changed is read again, so an earlier read is dropped; the mark, start and stop are safe to repeat in the API. Not closed for a reseller's row: after Turn on or Stop, as after Block, a read of the list that started before the press can put the old line back until the next read (playbook SF10) | D-E3, D-E4, E-E1, E-E2 |
 | T33 | A removed staff member keeps reading the list, or a member of another business sees a row or the count | The API answers 404 and nothing; the shell sends who has no business to set-up at its next poll; the real stack shows a second business nothing | D-E6, D-R1 |
 | T34 | The Semaphore key stays in the page: in React state, a field, an address, storage, a message or the console | An uncontrolled field of type password, read once at the press; emptied after every answer and when the page is left; no function returns or repeats what was typed; it travels only in the body of `PUT /settings/sms` | E-W1, E-E1 |
 | T35 | A staff member opens "Text messages", reads the list of texts or turns a reseller's texts on | Settings and `/settings/texts` are inside `OwnerOnly`, which mounts nothing and so asks nothing; "Turn on texts" is not rendered for staff; the API answers 403 whatever a screen shows | E-W2, E-W4, E-E4, E-R1 |
@@ -997,7 +997,8 @@ changed by any of them.
     because the page says once, above the list, what it means. "Not known" says that the reseller may
     or may not have the text and that county does not send it again. Nobody outside the project has
     read them yet: the orchestrating session's note asks for that, and it is Jason's to do or to ask
-    for. Overrule by the table.
+    for. To try with them: "When" is when the order was confirmed or cancelled, not when the text went,
+    so one that waited for the morning reads "Sent" beside a time in the evening. Overrule by the table.
 43. **The real-stack test of a text asserts by the hour in Manila.** The API of that tier reads the
     real clock and sends only from 07:00 to 21:00. In the day the test requires one text at the
     stand-in; at night it requires "Waiting" and none. Every state is shown at every hour on the fake
@@ -1051,7 +1052,8 @@ changed by any of them.
 - Should editing a reseller's mobile number switch their texts off?
 - Is "delivered" worth a text, at the wholesaler's cost?
 - A limit of email for the whole deployment. No screen mentions one.
-- Somebody who knows nothing of Semaphore reads the words of 3.8.3 (decision 42).
+- Somebody who knows nothing of Semaphore reads the words of 3.8.3, the column "When" among them
+  (decision 42).
 - Should email wait for an address that Google says is verified? county stores the address of a sign-in
   without that word. It matters for a Google account on an address of another provider only.
 

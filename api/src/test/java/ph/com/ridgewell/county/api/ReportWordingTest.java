@@ -120,7 +120,9 @@ class ReportWordingTest {
           "outbound/BoundedBody.java",
           "paymongo/PayMongoJson.java",
           "paymongo/PayMongoSignature.java",
-          "paymongo/ProviderFailure.java");
+          "paymongo/ProviderFailure.java",
+          "semaphore/SemaphoreClient.java",
+          "semaphore/SemaphoreFailure.java");
 
   /** Plan PI17, B-X2, and PI19, 3.7: a new one cannot be left out without a word. */
   @Test
@@ -130,7 +132,8 @@ class ReportWordingTest {
     try (var files = Files.walk(BASE)) {
       for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
         String source = BASE.relativize(file).toString().replace('\\', '/');
-        if (source.matches("paymongo/.*|.*/[A-Za-z]*(Online|Payment|Secret|Sms)[A-Za-z]*\\.java")
+        if (source.matches(
+                "(paymongo|semaphore)/.*|.*/[A-Za-z]*(Online|Payment|Secret|Sms)[A-Za-z]*\\.java")
             && !SOURCES.contains(source)) missing.add(source);
       }
     }

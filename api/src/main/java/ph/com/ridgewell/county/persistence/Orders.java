@@ -8,7 +8,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
-import ph.com.ridgewell.county.domain.Manila;
 import java.time.*;
 import java.util.*;
 import ph.com.ridgewell.county.domain.*;

@@ -18,6 +18,10 @@ import java.util.Optional;
 @Entity
 @Table(name = "payment_connection")
 public class PaymentConnection extends PanacheEntityBase {
+  /** The secrets a PayMongo account has: one that is not here is not sealed again under a new key. */
+  static final List<SecretBox.Purpose> SECRETS =
+      List.of(SecretBox.Purpose.KEY, SecretBox.Purpose.WEBHOOK);
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   public Long id;
@@ -69,7 +73,7 @@ public class PaymentConnection extends PanacheEntityBase {
     return switch (purpose) {
       case KEY -> keySealed;
       case WEBHOOK -> webhookSealed;
-      case SMS -> null;
+      default -> throw none(purpose);
     };
   }
 
@@ -77,8 +81,12 @@ public class PaymentConnection extends PanacheEntityBase {
     switch (purpose) {
       case KEY -> keySealed = value;
       case WEBHOOK -> webhookSealed = value;
-      case SMS -> throw new IllegalArgumentException("A PayMongo account has no such value");
+      default -> throw none(purpose);
     }
+  }
+
+  private static IllegalArgumentException none(SecretBox.Purpose purpose) {
+    return new IllegalArgumentException("A PayMongo account has no secret for " + purpose);
   }
 
   /** Where that value belongs. */

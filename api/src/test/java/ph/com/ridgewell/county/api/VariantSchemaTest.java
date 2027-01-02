@@ -173,7 +173,14 @@ class VariantSchemaTest {
       assertEquals(
           List.of(
               "business business_first_branch O",
-              "discrepancy_line discrepancy_line_append_only O"),
+              // And what tells the open dashboards of a write (ADR 0029).
+              "business county_changed O",
+              "discrepancy_line county_changed O",
+              "discrepancy_line discrepancy_line_append_only O",
+              "order_line county_changed O",
+              "product county_changed O",
+              "product_tier_price county_changed O",
+              "quote_line county_changed O"),
           values(
               c,
               "SELECT t.tgrelid::regclass || ' ' || t.tgname || ' ' || t.tgenabled::text AS v FROM"

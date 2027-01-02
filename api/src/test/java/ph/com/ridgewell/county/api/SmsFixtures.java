@@ -28,4 +28,16 @@ final class SmsFixtures {
   static List<Map<String, Object>> messages(Connection c, long tenant) throws SQLException {
     return TestSql.rows(c, "SELECT * FROM sms_message WHERE tenant_id = ? ORDER BY id", tenant);
   }
+
+  /** The business has a Semaphore account that is not ended, and this reseller is texted. */
+  static void texted(Connection c, long tenant, long reseller) throws SQLException {
+    TestSql.execute(
+        c,
+        CONNECTION,
+        tenant,
+        java.util.UUID.randomUUID().toString().substring(0, 22),
+        "v1.none.none",
+        null);
+    TestSql.execute(c, "UPDATE reseller SET sms = true WHERE id = ?", reseller);
+  }
 }

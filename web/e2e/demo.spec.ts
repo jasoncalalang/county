@@ -11268,3 +11268,66 @@ test("notifications: a setting that cannot be read says so in the card, and the 
   );
   await expect(emailSwitch(page)).toBeEnabled();
 });
+
+// D-E6: guards, which passed when they were written. What of a member is their own, who is no member, and an older API.
+test("notifications: staff have the link, the list, the button and a switch of their own", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  expect((await request.put(`${API}/notifications/settings`, { headers: OWNER, data: { email: true } })).status()).toBe(200);
+  await asMember(request, "staff");
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  await page.goto("/orders");
+  await notificationsLink(page, "Notifications, 1 unread").click();
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(emailSwitch(page)).not.toBeChecked();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).toBeChecked();
+  await markButton(page).click();
+  await expect(isNew(page)).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+  await emailSwitch(page).click();
+  await expect(emailSwitch(page)).not.toBeChecked();
+  expect(refused).toEqual([]);
+
+  await asMember(request, "owner");
+  await page.reload();
+  await expect(isNew(page)).toHaveCount(1);
+  await expect(notificationsLink(page, "Notifications, 1 unread")).toBeVisible();
+  await expect(emailSwitch(page)).toBeChecked();
+});
+
+test("notifications: a member removed meanwhile is at set-up within a poll, and the list is gone", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  await asMember(request, "staff");
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  await page.goto("/notifications");
+  await expect(notices(page)).toHaveCount(1);
+  await asMember(request, "none");
+  await page.clock.runFor(31_000);
+  await expect(page).toHaveURL(/\/setup$/);
+  // Next keeps the page that was left in the document, hidden.
+  await expect(page.getByText("Aling Rosa").filter({ visible: true })).toHaveCount(0);
+});
+
+test("notifications: in front of an API of before them the link has no number, and the page and the card say so without a toast", async ({ browser, baseURL, request }) => {
+  await ordinaryPhoneBusiness(request);
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const errors = failures(page);
+  await page.goto("/orders");
+  await expect(orderRow(page, 1)).toBeVisible();
+  const said = await announced(page);
+  await notificationsLink(page).click();
+  await expect(emailCard(page).getByRole("status")).toHaveText("Email is not available yet. Reload and try again.");
+  const list = page.getByText("Notifications are not available yet. Reload and try again.", { exact: true });
+  await expect(list).toBeVisible();
+  await page.clock.runFor(61_000);
+  await expect(list).toHaveCount(1);
+  await expect(page.getByText("Could not")).toHaveCount(0);
+  await expect(notificationsLink(page)).toBeVisible();
+  await expect(markButton(page)).toHaveCount(0);
+  expect(await said(), "what was announced").toEqual([]);
+  expect(errors).toEqual([]);
+});

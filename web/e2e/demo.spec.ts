@@ -11869,3 +11869,17 @@ test("texts: a name as wide as a name can be breaks in its place on the list, at
     await page.context().close();
   }
 });
+
+test("texts: the audit log says who connected and disconnected the account, and for whom texts were turned on and stopped", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await connectTexts(request, "ROSAS");
+  const reseller = await resellerIdOf(request, "Aling Rosa");
+  for (const action of ["start", "stop"]) expect((await request.post(`${API}/resellers/${reseller}/sms/${action}`, { headers: OWNER })).status()).toBe(200);
+  expect((await request.delete(`${API}/settings/sms`, { headers: OWNER })).status()).toBe(200);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/audit-log");
+  for (const said of ["Connected a Semaphore account for texts", "Turned on texts for reseller Aling Rosa", "Stopped texts for reseller Aling Rosa", "Disconnected the Semaphore account for texts", "Sender name: none → ROSAS"]) {
+    await expect(page.getByText(said, { exact: true }).filter({ visible: true }), said).toHaveCount(1);
+  }
+  await expect(page.getByText("Made a change")).toHaveCount(0);
+});

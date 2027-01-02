@@ -15,6 +15,7 @@ import ph.com.ridgewell.county.semaphore.SemaphoreFailure;
  */
 @ApplicationScoped
 public class SmsConnections {
+  @Inject SecretBox box;
   @Inject SemaphoreClient semaphore;
   @Inject SmsConnectionStore store;
   @Inject Tenants tenants;
@@ -30,6 +31,7 @@ public class SmsConnections {
   public SmsRecords.Connection connect(String subject, Secret key, String senderName) {
     Refusal.within("apiKey", () -> SmsRules.key(key));
     Refusal.within("senderName", () -> SmsRules.senderName(senderName));
+    if (!box.available()) throw Refusal.unavailable("Text messages are not set up on this server");
     var caller = tenants.caller(subject);
     known(key);
     return store.connected(caller, new SmsConnectionStore.Account(key, senderName));

@@ -33,10 +33,14 @@ public class SmsOutbox {
   /** A text whose sending has begun. */
   record Taken(long id, Text text) {}
 
-  /** Takes the text that waits longest, if one is due. */
+  /**
+   * Takes the text that waits longest, if one is due and this is an hour in which a text goes: what
+   * was due in the day and no round saw to is as late at night as what is made then.
+   */
   @Transactional
   Optional<Taken> claim() {
     var now = Times.now(clock);
+    if (!SmsRules.open(now)) return Optional.empty();
     return due(now)
         .map(
             message -> {

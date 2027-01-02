@@ -83,6 +83,21 @@ class SmsTextTest {
       }
   }
 
+  // Its texts would be refused for ever, and nobody could say why.
+  @Test
+  void aBusinessCalledByItsWebAddressStillTexts() {
+    Map<String, String> names = new LinkedHashMap<>();
+    names.put("www.rosa.ph", "rosaph");
+    names.put("W.W.W. Trading", "Trading");
+    names.put("wwwWww", "your supplier");
+    for (var name : names.entrySet()) {
+      String text = SmsText.cancelled(name.getKey(), 1);
+      assertTrue(SmsText.sendable(text), text);
+      assertEquals(
+          "Order 1 from " + name.getValue() + " was cancelled by the supplier.", text);
+    }
+  }
+
   @Test
   void whatIsNoPlainSmsOfOneCreditOrHasTheShapeOfAnAddressIsNotSendable() {
     String full = "a".repeat(160);

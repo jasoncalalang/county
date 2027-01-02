@@ -22,7 +22,8 @@ CREATE TABLE sms_message (
   -- When the order was confirmed or cancelled.
   at TIMESTAMPTZ NOT NULL,
   not_before TIMESTAMPTZ NOT NULL,
-  -- When a round took it. It is never taken again: Semaphore cannot tell a text sent twice from two.
+  -- When a round took it, to send or to close it, which was a turn of its business. It is never taken
+  -- again: Semaphore cannot tell a text sent twice from two.
   claimed_at TIMESTAMPTZ,
   -- What Semaphore calls it, once it was sent.
   provider_ref VARCHAR(40),
@@ -34,5 +35,7 @@ CREATE TABLE sms_message (
 -- What a round looks through every half minute: the few that wait, of all there ever were. By business,
 -- because it takes the next of each in turn, up to 1,000 times, whatever the others have waiting.
 CREATE INDEX sms_message_pending ON sms_message (tenant_id, not_before, id) WHERE state = 'pending';
+-- When a business last had a turn: the one of longest ago is first in a round.
+CREATE INDEX sms_message_turn ON sms_message (tenant_id, claimed_at) WHERE claimed_at IS NOT NULL;
 -- How many texts a reseller had in a day.
 CREATE INDEX sms_message_reseller ON sms_message (reseller_id, at);

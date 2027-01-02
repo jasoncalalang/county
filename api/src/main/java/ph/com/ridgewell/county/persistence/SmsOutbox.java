@@ -21,10 +21,15 @@ import ph.com.ridgewell.county.semaphore.SemaphoreClient;
 /** The short transactions around the sending of a text, which has none of its own (ADR 0028). */
 @ApplicationScoped
 public class SmsOutbox {
-  /** The business whose text has waited longest is first. */
+  /**
+   * The business whose last turn is longest ago is first, and before it one that never had any: by
+   * what waits alone, the same ones with many texts would be first until they have none left.
+   */
   private static final String WAITING =
       "select m.tenantId from SmsMessage m where m.state = :pending and m.notBefore <= :now"
-          + " group by m.tenantId order by min(m.notBefore), m.tenantId";
+          + " group by m.tenantId order by"
+          + " (select max(t.claimedAt) from SmsMessage t where t.tenantId = m.tenantId) nulls first,"
+          + " min(m.notBefore), m.tenantId";
 
   /** One that another round has in hand is left to it: nobody waits. */
   private static final String DUE =
@@ -87,7 +92,7 @@ public class SmsOutbox {
     var due = due(message, account.isPresent());
     var against = due.whyNot(now);
     if (against.isPresent()) {
-      message.skip(against.get());
+      message.skip(against.get(), now);
       return Optional.empty();
     }
     message.begin(now);

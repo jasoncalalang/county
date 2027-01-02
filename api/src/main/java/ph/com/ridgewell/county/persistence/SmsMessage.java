@@ -42,7 +42,7 @@ public class SmsMessage extends PanacheEntityBase {
   @Column(name = "not_before")
   public Instant notBefore;
 
-  /** When a round took it, which happens once. */
+  /** When a round took it, to send or to close it: that was a turn of its business, and comes once. */
   @Column(name = "claimed_at")
   public Instant claimedAt;
 
@@ -64,8 +64,9 @@ public class SmsMessage extends PanacheEntityBase {
   }
 
   /** It is not to go any more, for this. */
-  void skip(SmsRules.Reason why) {
+  void skip(SmsRules.Reason why, Instant now) {
     state = SmsRules.State.SKIPPED.wire();
+    claimedAt = now;
     reason = why.wire();
   }
 

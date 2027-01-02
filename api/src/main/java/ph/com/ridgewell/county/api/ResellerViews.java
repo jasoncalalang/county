@@ -19,6 +19,7 @@ final class ResellerViews {
         r.priceTierId(),
         r.deliveryDays(),
         r.branchId(),
+        r.sms(),
         r.owed(),
         r.credit());
   }

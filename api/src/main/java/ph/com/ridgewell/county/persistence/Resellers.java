@@ -224,7 +224,7 @@ public class Resellers {
         r.priceTierId,
         Arrays.stream(r.deliveryDays).sorted().toList(),
         r.branchId,
-        false,
+        r.sms,
         account.owed(),
         account.credit());
   }

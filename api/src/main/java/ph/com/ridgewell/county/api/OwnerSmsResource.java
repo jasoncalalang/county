@@ -12,6 +12,7 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.persistence.ResellerTexts;
 import ph.com.ridgewell.county.persistence.SmsConnections;
 
 /** The business's texts to its resellers (ADR 0028). The tenant comes from the verified subject. */
@@ -21,6 +22,7 @@ import ph.com.ridgewell.county.persistence.SmsConnections;
 @Tag(name = "Owner Resource")
 public class OwnerSmsResource {
   @Inject SecurityIdentity identity;
+  @Inject ResellerTexts resellers;
   @Inject SmsConnections connections;
 
   @Requires(Access.OWNER)
@@ -53,5 +55,20 @@ public class OwnerSmsResource {
   @Path("settings/sms")
   public SmsViews.Connection disconnect() {
     return SmsViews.connection(connections.disconnect(Subjects.of(identity)));
+  }
+
+  @Requires(Access.OWNER)
+  @POST
+  @Path("resellers/{id}/sms/start")
+  public Views.Reseller start(@PathParam("id") long id) {
+    return ResellerViews.reseller(resellers.start(Subjects.of(identity), id));
+  }
+
+  /** Any member's: whoever hears that a reseller wants no texts can stop them. */
+  @Requires(Access.MEMBER)
+  @POST
+  @Path("resellers/{id}/sms/stop")
+  public Views.Reseller stop(@PathParam("id") long id) {
+    return ResellerViews.reseller(resellers.stop(Subjects.of(identity), id));
   }
 }

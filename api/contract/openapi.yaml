@@ -108,6 +108,8 @@ components:
           - reseller_unblocked
           - reseller_link_reissued
           - reseller_delivery_days_changed
+          - reseller_sms_started
+          - reseller_sms_stopped
           - settings_changed
           - order_window_changed
           - day_cutoffs_changed
@@ -3321,6 +3323,10 @@ components:
           type: integer
           format: int64
           description: The branch the reseller orders from
+        sms:
+          type: boolean
+          description: Whether the reseller is texted when an order of theirs is confirmed
+            or cancelled
         owed:
           type:
           - number
@@ -7673,6 +7679,56 @@ paths:
         "403":
           description: Not Allowed
       summary: Reissue Link
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/sms/start:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResellerView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Start
+      security:
+      - SecurityScheme: []
+  /api/resellers/{id}/sms/stop:
+    post:
+      tags:
+      - Owner Resource
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResellerView"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      summary: Stop
       security:
       - SecurityScheme: []
   /api/resellers/{id}/statement:

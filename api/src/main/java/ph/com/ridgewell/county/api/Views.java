@@ -400,6 +400,10 @@ public final class Views {
           List<Integer> deliveryDays,
       @Schema(description = "The branch the reseller orders from") long branchId,
       @Schema(
+              description =
+                  "Whether the reseller is texted when an order of theirs is confirmed or cancelled")
+          boolean sms,
+      @Schema(
               nullable = true,
               description =
                   "What is still to be paid of their delivered orders; null but in the list")
@@ -832,6 +836,8 @@ public final class Views {
                 "reseller_unblocked",
                 "reseller_link_reissued",
                 "reseller_delivery_days_changed",
+                "reseller_sms_started",
+                "reseller_sms_stopped",
                 "settings_changed",
                 "order_window_changed",
                 "day_cutoffs_changed",

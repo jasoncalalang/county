@@ -64,6 +64,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   reseller_unblocked: (e) => `Unblocked ${reseller(e)}`,
   reseller_link_reissued: (e) => `Reissued the order link of ${reseller(e)}`,
   reseller_delivery_days_changed: (e) => `Changed the delivery days of ${reseller(e)}`,
+  reseller_sms_started: (e) => `Turned on texts for ${reseller(e)}`,
+  reseller_sms_stopped: (e) => `Stopped texts for ${reseller(e)}`,
   settings_changed: () => "Changed the business settings",
   order_window_changed: () => "Changed the ordering hours",
   day_cutoffs_changed: () => "Changed the cut-off by day",
@@ -99,6 +101,8 @@ const SENTENCES: Record<string, (e: Names) => string> = {
   purchase_order_cancelled: (e) => `Cancelled ${purchaseOrder(e)}`,
   online_payments_connected: () => "Connected online payments",
   online_payments_disconnected: () => "Disconnected online payments",
+  sms_connected: () => "Connected a Semaphore account for texts",
+  sms_disconnected: () => "Disconnected the Semaphore account for texts",
 };
 
 /** What was done to a branch itself: its name is the record's, and not where that is. */
@@ -165,6 +169,7 @@ const FIELDS: Record<string, Field> = {
   supplier_contact: { label: "Contact", value: text },
   // The mode is all that is stored of an account: another key of the same mode reads as it was.
   online_payments_mode: { label: "Online payments", value: (mode) => `${mode} mode`, again: "connected again" },
+  sms_sender_name: { label: "Sender name", value: text },
 };
 
 /** One line for each field the entry changed: from and to, or "changed" for a field with no value. */

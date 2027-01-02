@@ -10,16 +10,15 @@ import { resellerActionMessage } from "@/lib/dashboard/reseller-form";
 import { tierAssignedMessage, tierLabel } from "@/lib/dashboard/reseller-tier";
 import { isOwner } from "@/lib/dashboard/roles";
 import { afterAction, linkStatus } from "@/lib/dashboard/resellers";
-import { shareMessage } from "@/lib/dashboard/share";
 import { useLoad } from "@/lib/dashboard/use-load";
 import { useRows } from "@/lib/dashboard/use-rows";
 import { AddReseller } from "../_components/add-reseller";
-import { Dialog, DialogActions } from "../_components/dialog";
 import { ResellerActions } from "../_components/reseller-actions";
 import { ResellerBalance } from "../_components/reseller-balance";
 import { ResellerBranchDialog, ResellerBranchLine } from "../_components/reseller-branch-dialog";
 import { ResellerDaysDialog, ResellerDaysLine } from "../_components/reseller-days-dialog";
 import { LoadMore } from "../_components/load-more";
+import { ResellerLinkDialogs } from "../_components/reseller-link-dialogs";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
@@ -39,7 +38,7 @@ type Modal =
 
 export default function ResellersPage() {
   const api = useApi();
-  const { business, role, toast } = useShell();
+  const { role, toast } = useShell();
   const owner = isOwner(role);
   const params = useSearchParams();
   const router = useRouter();
@@ -90,15 +89,6 @@ export default function ResellersPage() {
       toast("Could not save, try again", "error");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function copy(text: string, what: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(`${what} copied`);
-    } catch {
-      toast("Could not copy. Select the link and copy it.", "error");
     }
   }
 
@@ -248,81 +238,13 @@ export default function ResellersPage() {
         onSaved={(updated) => (replace(updated), setModal(null))}
       />
 
-      <Dialog
-        open={modal?.kind === "reveal"}
-        title={modal?.kind === "reveal" ? `Send this link to ${modal.reseller.name}` : ""}
+      <ResellerLinkDialogs
+        open={modal?.kind === "reveal" || modal?.kind === "block" || modal?.kind === "reissue" ? modal : null}
+        now={now}
+        busy={busy}
         onClose={close}
-      >
-        {modal?.kind === "reveal" && (
-          <>
-            <p className={ui.small}>
-              Paste it into Viber, Messenger or SMS. Anyone with the link can order as {modal.reseller.name}.
-            </p>
-            <div className={ui.linkBox}>{modal.reseller.orderLink}</div>
-            <p className={ui.small}>{linkStatus(modal.reseller, now).label}.</p>
-            <div className={ui.actions} style={{ justifyContent: "flex-start" }}>
-              <button type="button" className={ui.secondary} onClick={() => copy(modal.reseller.orderLink, "Link")}>
-                Copy link
-              </button>
-              <button
-                type="button"
-                className={ui.secondary}
-                onClick={() => copy(shareMessage(modal.reseller, business.name), "Message")}
-              >
-                Copy message
-              </button>
-            </div>
-            <DialogActions>
-              <button type="button" className={ui.primary} onClick={close}>
-                Done
-              </button>
-            </DialogActions>
-          </>
-        )}
-      </Dialog>
-
-      <Dialog
-        open={modal?.kind === "block"}
-        title={modal?.kind === "block" ? `Block ${modal.reseller.name}?` : ""}
-        onClose={close}
-      >
-        {/* GUESS: the spec's copy says "Her link"; the reseller's pronoun is not known. */}
-        <p>Their link stops working immediately.</p>
-        <DialogActions>
-          <button type="button" className={ui.secondary} onClick={close}>
-            Keep
-          </button>
-          <button
-            type="button"
-            className={`${ui.primary} ${ui.dangerPrimary}`}
-            disabled={busy}
-            onClick={() => modal?.kind === "block" && action(modal.reseller, "block")}
-          >
-            Block
-          </button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog
-        open={modal?.kind === "reissue"}
-        title={modal?.kind === "reissue" ? `Reissue the link for ${modal.reseller.name}?` : ""}
-        onClose={close}
-      >
-        <p>The old link stops working.</p>
-        <DialogActions>
-          <button type="button" className={ui.secondary} onClick={close}>
-            Keep
-          </button>
-          <button
-            type="button"
-            className={ui.primary}
-            disabled={busy}
-            onClick={() => modal?.kind === "reissue" && action(modal.reseller, "reissue-link")}
-          >
-            Reissue
-          </button>
-        </DialogActions>
-      </Dialog>
+        onAct={action}
+      />
     </>
   );
 }

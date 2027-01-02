@@ -105,6 +105,7 @@ class ReportWordingTest {
           "persistence/SmsConnection.java",
           "persistence/SmsConnectionStore.java",
           "persistence/SmsConnections.java",
+          "persistence/SmsResealing.java",
           "api/OwnerSmsResource.java",
           "api/SmsInputs.java",
           "api/SmsViews.java",

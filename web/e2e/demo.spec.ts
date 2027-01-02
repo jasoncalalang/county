@@ -11883,3 +11883,65 @@ test("texts: the audit log says who connected and disconnected the account, and 
   }
   await expect(page.getByText("Made a change")).toHaveCount(0);
 });
+
+// E-E4: guards, which passed when they were written. Who is not the owner, who is nobody, and an older API.
+test("texts: staff see that texts are on and stop them, and have neither the account, nor the list, nor the button to turn them on", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await textsOn(request, "Aling Rosa");
+  await asMember(request, "staff");
+  const page = await signedIn(browser, baseURL!);
+  const { refused } = watch(page);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (/\/api\/(sms-messages|settings\/sms)/.test(r.url())) asked.push(r.url());
+  });
+  for (const path of ["/orders", "/notifications", "/products", "/stock", "/production-run", "/resellers"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("Text messages")).toHaveCount(0);
+  }
+  const { line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  await expect(line).toBeVisible();
+  await expect(turnOn).toHaveCount(0);
+  await stop.click();
+  await expect(page.getByText("Texts stopped for Aling Rosa", { exact: true })).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await expect(stop).toHaveCount(0);
+  await expect(turnOn, "only the owner turns them on again").toHaveCount(0);
+  for (const path of ["/settings/texts", "/settings"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Only the owner can open this page" })).toBeVisible();
+    await expect(page.getByText("Text messages")).toHaveCount(0);
+  }
+  expect(asked, "what was asked of the API").toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test("texts: signed out, /settings/texts sends you to sign in", async ({ page }) => {
+  await page.goto("/settings/texts");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+});
+
+test("texts: in front of an API of before them the section and the list say so, and no row has a line or a button", async ({ browser, baseURL, request }) => {
+  await freshBusiness(request, CALENDAR_SEED);
+  await textsOn(request, "Aling Rosa");
+  expect((await request.post(`${API}/__legacy`)).status()).toBe(204);
+  const page = await signedIn(browser, baseURL!);
+  const errors = failures(page);
+  await page.goto("/settings");
+  const { section, status, key } = textsSection(page);
+  const notYet = "Text messages are not available yet. Reload and try again.";
+  await expect(status).toHaveText(notYet);
+  await expect(key).toHaveCount(0);
+  await expect(section.getByRole("button")).toHaveCount(0);
+  await page.goto("/settings/texts");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText(notYet);
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await page.goto("/resellers");
+  const { row, line, turnOn, stop } = textsOf(page, "Aling Rosa");
+  await expect(row).toBeVisible();
+  for (const none of [line, turnOn, stop]) await expect(none).toHaveCount(0);
+  await expect(page.getByText("Could not")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

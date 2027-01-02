@@ -1403,3 +1403,18 @@ export interface SmsInput {
   /** Left out for the account's own. */
   senderName?: string;
 }
+
+/** `GET /sms-messages`: one text to a reseller. It carries neither the number nor the words. */
+export interface SmsMessageView {
+  id: number;
+  kind: "confirmed" | "cancelled";
+  /** A newer API may name a state, or a reason, that is not one of these. */
+  state: "waiting" | "sent" | "failed" | "unknown" | "not_sent";
+  /** Why it was not sent; null in every other state. */
+  reason: "switched_off" | "blocked" | "not_connected" | "overtaken" | "expired" | "limit" | "no_number" | "refused_text" | null;
+  at: string;
+  orderId: number;
+  orderNumber: number;
+  resellerId: number;
+  resellerName: string;
+}

@@ -96,6 +96,16 @@ describe("dashboard structure", () => {
     expect(matched).toContain("/resellers/:path*");
   });
 
+  // Plan PI19, E-W4: the list of texts is a page under Settings, and staff are told why it is not theirs.
+  it("guards every page under Settings, such as the list of texts", () => {
+    expect(guarded).toContain("/settings");
+    expect(matched).toContain("/settings/:path*");
+  });
+
+  it("shows settings/texts/page.tsx to the owner only", () => {
+    expect(pages.find((page) => page.name === "app/(dashboard)/settings/texts/page.tsx")?.text).toContain("<OwnerOnly>");
+  });
+
   it("finds the dashboard pages", () => {
     expect(pages.length).toBeGreaterThanOrEqual(12);
   });
@@ -165,9 +175,9 @@ describe("the sign-in session", () => {
 });
 
 // Plan PI19: what members are told of.
-describe("the notifications", () => {
-  // The page itself is among the pages read above.
-  it.each(["email-switch.tsx", "notification-rows.tsx"])("%s is short and parses no input", (name) => {
+describe("the notifications, and the texts to resellers", () => {
+  // The pages themselves are among the pages read above.
+  it.each(["email-switch.tsx", "notification-rows.tsx", "text-messages-section.tsx", "reseller-texts.tsx", "sms-rows.tsx"])("%s is short and parses no input", (name) => {
     const text = files.find((file) => file.name === `app/(dashboard)/_components/${name}`)?.text ?? "";
     expect(text).not.toBe("");
     expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(PAGE_LINE_LIMIT);

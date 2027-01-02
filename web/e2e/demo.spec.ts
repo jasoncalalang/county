@@ -11721,3 +11721,151 @@ test("texts: a reseller's name like markup is text on the row, in the question a
   await expect(page.getByText(`Texts stopped for ${MARKUP}`, { exact: true })).toBeVisible();
   await expectText();
 });
+
+// E-E3: the list of texts. The fake keeps a text waiting until a test says what became of it.
+type TextMade = { orderId: number; kind: "confirmed" | "cancelled"; state?: string; reason?: string };
+const textsMade = async (request: APIRequestContext, messages: TextMade[]) => expect((await request.post(`${API}/__sms`, { data: { messages } })).status()).toBe(204);
+/** An account is connected and the first reseller has texts on. */
+async function textsOn(request: APIRequestContext, name: string) {
+  await connectTexts(request);
+  expect((await request.post(`${API}/resellers/${await resellerIdOf(request, name)}/sms/start`, { headers: OWNER })).status()).toBe(200);
+}
+/** Each text on the list: the rows of the table, or the cards. */
+const textRows = (page: Page) => page.getByRole("main").locator("tbody tr, ul > li").filter({ visible: true });
+const TEXTS_LIST = /\/api\/sms-messages\?/;
+
+const WAITS = ["Waiting", "It goes out within a few minutes, or at 7:00 AM if it is night."];
+const OUTCOMES: [state: string, reason: string | undefined, word: string, sentence?: string][] = [
+  ["sent", undefined, "Sent"],
+  ["failed", undefined, "Failed", "Semaphore did not send it. county does not try again."],
+  ["unknown", undefined, "Not known", "Semaphore gave no clear answer. The reseller may or may not have this text. county does not send it again."],
+  ["not_sent", "switched_off", "Not sent", "Texts were turned off for this reseller before it went out."],
+  ["not_sent", "blocked", "Not sent", "The reseller was blocked before it went out."],
+  ["not_sent", "not_connected", "Not sent", "No Semaphore account was connected when it was due."],
+  ["not_sent", "overtaken", "Not sent", "The order changed again before it went out."],
+  ["not_sent", "expired", "Not sent", "It waited more than 18 hours, which is too late to be of use."],
+  ["not_sent", "limit", "Not sent", "The reseller already had 6 texts that day."],
+  ["not_sent", "no_number", "Not sent", "The reseller's mobile number is not one a text can go to."],
+  ["not_sent", "refused_text", "Not sent", "county held it back. The text was too long or could be taken for a link, which can come from the business name."],
+  ["not_sent", "a_newer_reason", "Not sent"],
+  ["a_newer_state", undefined, "Not shown here", "Reload to see what became of it."],
+];
+
+for (const width of [1280, PHONE]) {
+  test(`texts: the list says what became of each, and has no number and no words of a text, at ${width} px`, async ({ browser, baseURL, request }) => {
+    const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[MARKUP, "0917 123 4567"]] });
+    await textsOn(request, MARKUP);
+    const orderId = await placeOrder(request, link, ORDINARY_LINES);
+    const page = await signedIn(browser, baseURL!, width);
+    await pinDay(request, SATURDAY_13_JUNE_2099, page);
+    await confirmOrder(request, orderId);
+    await textsMade(request, OUTCOMES.map(([state, reason]) => ({ orderId, kind: "cancelled", state, reason })));
+    const expectText = markupCheck(page);
+    const errors = failures(page);
+    await page.goto("/settings");
+    const toList = textsSection(page).section.getByRole("link", { name: "See the list of texts", exact: true });
+    await expect(toList).toBeVisible();
+    const answered = page.waitForResponse(TEXTS_LIST);
+    await toList.click();
+    await expect(page).toHaveURL(/\/settings\/texts$/);
+    await expect(page).toHaveTitle("Text messages, county");
+    await expect(page.getByRole("heading", { name: "Text messages", level: 1 })).toBeVisible();
+    await expect(page.getByText("Each row is one text to a reseller. “Sent” means that Semaphore took it. county cannot see whether it arrived, and never shows the number or the words.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
+
+    await expect(textRows(page)).toHaveCount(OUTCOMES.length + 1);
+    const at = "Sat, 13 Jun 10:00";
+    const row = (kind: string, [word, sentence = ""]: string[]) =>
+      (width === PHONE ? `#1 · ${MARKUP} ${word} ${kind} · ${at} ${sentence}` : `#1 ${MARKUP} ${kind} ${at} ${word} ${sentence}`).trim();
+    const shown = await Promise.all((await textRows(page).all()).map(oneLine));
+    expect(shown).toEqual([...OUTCOMES.toReversed().map(([, , ...became]) => row("Order cancelled", became as string[])), row("Order confirmed", WAITS)]);
+    await expectText();
+    await expect(page.getByText(/^Updated \d+ seconds? ago$/)).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(width === PHONE ? 0 : 1);
+    if (width === 1280) await expect(page.getByRole("columnheader")).toHaveText(["Order", "Reseller", "Text", "When", "What became of it"]);
+    await expectFits(page, "the list of texts");
+    await shot(page, `texts-list-${width}`);
+
+    // T38: what the page was given is no more than what it shows.
+    const given = await answered;
+    const fields = ["at", "id", "kind", "orderId", "orderNumber", "reason", "resellerId", "resellerName", "state"];
+    for (const item of (await given.json()).items) expect(Object.keys(item).sort()).toEqual(fields);
+    expect(await given.text()).not.toMatch(/917 ?123/);
+    await expect(page.locator("body")).not.toContainText(/917 ?123/);
+
+    await textRows(page).last().getByRole("link", { name: "#1", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/orders/${orderId}$`));
+    await page.goBack();
+    await page.getByRole("link", { name: "← Settings", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("texts: with none yet the list says when one is made and leads to Resellers, and one that is made shows within a poll", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  const page = await signedIn(browser, baseURL!, PHONE);
+  await page.clock.install();
+  await page.goto("/settings/texts");
+  await expect(page.getByRole("heading", { name: "No texts yet", level: 2 })).toBeVisible();
+  await expect(page.getByText("A reseller with texts on gets one when you confirm or cancel their order.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to resellers", exact: true })).toHaveAttribute("href", "/resellers");
+  await expectFits(page, "the list of texts with none");
+  await shot(page, "texts-list-none-390");
+  await textsOn(request, "Aling Rosa");
+  await confirmOrder(request, orderId);
+  await page.clock.runFor(31_000);
+  await expect(textRows(page)).toHaveCount(1);
+  await expect(textRows(page)).toContainText("Waiting");
+  await expect(page.getByRole("heading", { name: "No texts yet" })).toHaveCount(0);
+});
+
+test("texts: fifty are shown, and Load more brings the one that is left", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  const orderId = await placeOrder(request, link, ORDINARY_LINES);
+  await textsMade(request, [{ orderId, kind: "confirmed", state: "sent" }, ...Array.from({ length: 50 }, () => ({ orderId, kind: "cancelled" as const }))]);
+  const page = await signedIn(browser, baseURL!);
+  await page.goto("/settings/texts");
+  await expect(textRows(page)).toHaveCount(50);
+  await expect(textRows(page).filter({ hasText: "Order confirmed" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(textRows(page)).toHaveCount(51);
+  await expect(textRows(page).last()).toContainText("Order confirmed");
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("texts: a first read of the list that fails says so in its place, never in a toast, and a later one leaves the rows", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, CALENDAR_SEED);
+  await textsMade(request, [{ orderId: await placeOrder(request, link, ORDINARY_LINES), kind: "confirmed", state: "sent" }]);
+  const page = await signedIn(browser, baseURL!);
+  await page.clock.install();
+  const broken = (route: { abort: () => Promise<void> }) => route.abort();
+  await page.route(TEXTS_LIST, broken);
+  await page.goto("/settings/texts");
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("Could not load text messages, try again");
+  const said = await announced(page);
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Could not load text messages, try again")).toHaveCount(1);
+  expect(await said(), "what was announced").toEqual([]);
+
+  await page.unroute(TEXTS_LIST, broken);
+  await page.clock.runFor(31_000);
+  await expect(textRows(page)).toHaveCount(1);
+  await page.route(TEXTS_LIST, broken);
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Could not refresh, retrying")).toBeVisible();
+  await expect(textRows(page)).toHaveCount(1);
+});
+
+test("texts: a name as wide as a name can be breaks in its place on the list, at 1280 and at 390 px", async ({ browser, baseURL, request }) => {
+  const [link] = await freshBusiness(request, { ...CALENDAR_SEED, resellers: [[WIDE_NAME, "0917 123 4567"]] });
+  await textsMade(request, [{ orderId: await placeOrder(request, link, ORDINARY_LINES), kind: "confirmed", state: "unknown" }]);
+  for (const width of [1280, PHONE]) {
+    const page = await signedIn(browser, baseURL!, width);
+    await page.goto("/settings/texts");
+    await expect(textRows(page).getByText("Not known", { exact: true })).toBeVisible();
+    await expectFits(page, `the list of texts with a wide name at ${width} px`);
+    await page.context().close();
+  }
+});

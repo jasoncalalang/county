@@ -91,6 +91,7 @@ const OWNER_ONLY = [
   ["GET", /^\/settings\/sms$/],
   ["PUT", /^\/settings\/sms$/],
   ["DELETE", /^\/settings\/sms$/],
+  ["GET", /^\/sms-messages$/],
   ["GET", /^\/units$/],
   ["POST", /^\/units$/],
   ["PUT", /^\/units\/\d+$/],
@@ -643,7 +644,7 @@ const purchasing = fakePurchasing(() => db, {
 });
 const payments = fakePayments(() => db, { send, problem, field, pageOf, now, today: manilaToday, actor, isDate, body, orderView, ownerName: OWNER_NAME });
 const notifications = fakeNotifications(() => db, { send, problem, field, body, now: () => new Date(clockNow()).toISOString(), pageOf, resellerName });
-const sms = fakeSms(() => db, { send, problem, field, body, now, audit: audited, resellerView: (r) => ofOne(r) });
+const sms = fakeSms(() => db, { send, problem, field, body, now: () => new Date(clockNow()).toISOString(), audit: audited, resellerView: (r) => ofOne(r), resellerName, pageOf });
 const pesos = (n) => Math.round(n * 100) / 100;
 
 const onlinePayments = fakeOnlinePayments(() => db, {
@@ -1282,7 +1283,7 @@ createServer(async (req, res) => {
     if (db.legacy && /^\/(settings\/delivery-calendar(\/|$)|resellers\/\d+\/delivery-days$)/.test(path)) return problem(res, 404, "Not found");
     if (onlinePayments.owns(path)) return onlinePayments.answer(req, res, path);
     if (notifications.owns(path)) return notifications.answer(req, res, url, path);
-    if (sms.owns(path)) return sms.answer(req, res, path);
+    if (sms.owns(path)) return sms.answer(req, res, url, path);
     if (payments.owns(path)) return payments.answer(req, res, url, path);
     if (branches.owns(path)) return branches.answer(req.method, res, path, await body(req));
     // What the calendar and the settings are of: the branch named, or the first.
@@ -1596,6 +1597,7 @@ createServer(async (req, res) => {
       const target = { confirm: "confirmed", cancel: "cancelled", deliver: "delivered", "mark-paid": "paid" }[x[2]];
       const input = x[2] === "deliver" ? await body(req) : undefined;
       if (!transition(o, target, "owner", input?.paid)) return problem(res, 409, `Order is now ${o.status}`);
+      if (["confirm", "cancel"].includes(x[2])) sms.changed(o, target);
       return send(res, 200, orderView(o));
     }
     if (path === "/quotes" && req.method === "POST") {

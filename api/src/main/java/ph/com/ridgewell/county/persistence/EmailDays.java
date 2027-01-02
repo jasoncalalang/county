@@ -9,9 +9,9 @@ import ph.com.ridgewell.county.domain.NotificationRules.EmailDay;
 class EmailDays {
   private static final String COUNTS =
       """
-      select count(distinct n.id) filter (where n.reseller_id = :reseller and n.id < :event),
+      select count(distinct n.id) filter (where n.reseller_id = :resellerId and n.id < :event),
         count(d.id),
-        count(d.id) filter (where n.reseller_id = :reseller)
+        count(d.id) filter (where n.reseller_id = :resellerId)
       from notification n
       left join email_delivery d on d.tenant_id = n.tenant_id and d.notification_id = n.id
       where n.tenant_id = :tenant and n.at >= :from and n.at < :to
@@ -24,7 +24,7 @@ class EmailDays {
         (Object[])
             Notification.getEntityManager()
                 .createNativeQuery(COUNTS)
-                .setParameter("reseller", event.resellerId)
+                .setParameter("resellerId", event.resellerId)
                 .setParameter("event", event.id)
                 .setParameter("tenant", event.tenantId)
                 .setParameter("from", day.atStartOfDay(Manila.ZONE).toInstant())

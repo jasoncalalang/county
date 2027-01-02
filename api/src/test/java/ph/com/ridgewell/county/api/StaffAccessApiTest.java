@@ -1800,7 +1800,7 @@ class StaffAccessApiTest {
       user = "access-staff-sms",
       roles = {"user"})
   @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-sms")})
-  void staffAreRefusedTheSemaphoreAccountAndNothingIsWritten() throws SQLException {
+  void staffAreRefusedTheSemaphoreAccountAndTheTextsAndNothingIsWritten() throws SQLException {
     World w = world("access-staff-sms-owner", "access-staff-sms");
     for (boolean connected : List.of(false, true)) {
       if (connected)
@@ -1810,6 +1810,8 @@ class StaffAccessApiTest {
         }
       String before = everythingOf(w);
       refusedAsOwnerOnly(SmsApi.status());
+      refusedAsOwnerOnly(SmsApi.list(""));
+      refusedAsOwnerOnly(SmsApi.list("?limit=zzz"));
       for (String body : List.of(SmsApi.body(FakeSemaphore.key('s')), "{}", "not JSON"))
         refusedAsOwnerOnly(SmsApi.send(body));
       refusedAsOwnerOnly(SmsApi.disconnect());

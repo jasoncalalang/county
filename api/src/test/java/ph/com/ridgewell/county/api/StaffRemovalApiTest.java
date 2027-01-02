@@ -349,6 +349,7 @@ class StaffRemovalApiTest {
             SmsApi.status(),
             SmsApi.connect(FakeSemaphore.key('r')),
             SmsApi.disconnect(),
+            SmsApi.list(""),
             SmsApi.start(shop.rosa().id()),
             SmsApi.stop(shop.rosa().id())))
       answer.then().statusCode(404).body("detail", is("Not found"));

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.domain.Paging;
 import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /** What is no key or no sender name is refused, and nothing is stored (plan PI19, C-V1, T15). */
@@ -128,5 +129,31 @@ class SmsInputApiTest {
         .statusCode(422)
         .body("errors", is(Map.of("apiKey", "Enter the API key")));
     nothingStored(tenant);
+  }
+
+  // C-L1
+  @Test
+  @TestSecurity(
+      user = "sms-input-list",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sms-input-list")})
+  void aPageOfTextsHasTheLimitAndTheCursorOfEveryList() throws SQLException {
+    try (Connection c = source.getConnection()) {
+      TestOwners.createBusiness(c, "sms-input-list");
+    }
+    for (String limit : List.of("0", "201", "-1", "ten", ""))
+      SmsApi.list("?limit=" + limit)
+          .then()
+          .statusCode(422)
+          .body("errors.limit", is("Use a number from 1 to 200"))
+          .body("errors.size()", is(1));
+    for (String after :
+        List.of("", "x", Cursors.NOTIFICATIONS.encode(new Paging.NotificationKey(5))))
+      SmsApi.list("?after=" + after)
+          .then()
+          .statusCode(422)
+          .body("errors.after", is("Use the nextCursor of the previous page"))
+          .body("errors.size()", is(1));
+    SmsApi.list("?limit=200").then().statusCode(200);
   }
 }

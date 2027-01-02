@@ -11,6 +11,9 @@ final class SmsApi {
   /** Where the connection is, as {@link AccessTable} writes a path. */
   static final String PATH = "settings/sms";
 
+  /** Where the texts are listed. */
+  static final String MESSAGES = "sms-messages";
+
   static String body(String key) {
     return "{\"apiKey\":\"" + key + "\"}";
   }
@@ -21,6 +24,11 @@ final class SmsApi {
 
   static Response status() {
     return given().basePath("").get("/api/" + PATH);
+  }
+
+  /** The texts of the business, with this query. */
+  static Response list(String query) {
+    return given().basePath("").get("/api/" + MESSAGES + query);
   }
 
   static Response connect(String key) {

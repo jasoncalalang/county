@@ -161,6 +161,7 @@ final class AccessTable {
           "GET settings/sms",
           "PUT settings/sms",
           "DELETE settings/sms",
+          "GET sms-messages",
           "POST resellers/{id}/sms/start"
         }) levels.put(operation, Access.OWNER);
     return Map.copyOf(levels);

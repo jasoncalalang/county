@@ -250,7 +250,7 @@ class ResourceStructureTest {
         .removeIf(
             operation ->
                 operation.matches(
-                    "[A-Z]+ (notifications(/.*)?|settings/sms|resellers/\\{id}/sms/(start|stop))"));
+                    "[A-Z]+ (notifications(/.*)?|settings/sms|sms-messages|resellers/\\{id}/sms/(start|stop))"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -312,6 +312,7 @@ class ResourceStructureTest {
     areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
     areas.put("settings/online-payments", "OwnerOnlinePaymentResource");
     areas.put("settings/sms", "OwnerSmsResource");
+    areas.put("sms-messages", "OwnerSmsResource");
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
@@ -623,7 +624,7 @@ class ResourceStructureTest {
   @Test
   void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
     assertEquals(61, count(AccessTable.LEVELS, Access.MEMBER));
-    assertEquals(69, count(AccessTable.LEVELS, Access.OWNER));
+    assertEquals(70, count(AccessTable.LEVELS, Access.OWNER));
   }
 
   /** Plan PI19, 3.5: {@link AccessTable} has the level of each. */
@@ -634,6 +635,7 @@ class ResourceStructureTest {
             "GET settings/sms",
             "PUT settings/sms",
             "DELETE settings/sms",
+            "GET sms-messages",
             "POST resellers/{id}/sms/start",
             "POST resellers/{id}/sms/stop"),
         operations("OwnerSmsResource"));

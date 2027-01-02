@@ -47,7 +47,9 @@ that signed up; the owner of another tenant; an anonymous caller, who reaches no
 
 **Not closed, and said in `deploy/README.md`.** (a) A stranger who signs up many businesses gets 100 a
 day of each: nothing here bounds the deployment. (b) Two resellers together can use up a business's day.
-(c) A5's surplus.
+(c) A5's surplus. (d) Found in the build: where all 51 members a business can have want email, one
+event makes 51, a second would pass 100, and so one link still uses up that day (rules 3 to 5 as they
+are, accepted under decision 3; with 50 members or fewer another reseller's event always fits beside it).
 
 ## 3. Design
 
@@ -125,6 +127,8 @@ regression test of the 10 events, and no test of it changes.
 1. `test: a business's emails of a day have a ceiling` (1 to 6; the signature that throws).
 2. `feat: a business's emails of a day have a ceiling`. Then the full API suite.
 3. `refactor: the counts of a day are one statement of their own` (`EmailDays`).
+   In the build: a correction of test 2 before commit 2, and a `fix:` of this commit before commit 6, which
+   named a parameter as `StatusLiteralTest` forbids.
 4. `test: a full day of one business leaves another's email going` (7, guard, with its mutation).
 5. `test: one reseller's events make at most half of a day's email` (8, 9).
 6. `feat: one reseller's events make at most half of a day's email`. Then the full API suite.

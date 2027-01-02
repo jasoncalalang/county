@@ -68,7 +68,7 @@ public class PaymentConnection extends PanacheEntityBase {
     return list("tenantId", tenantId);
   }
 
-  /** The sealed value for this purpose; null for the key of an ended connection, and for no value. */
+  /** The sealed value for this purpose; null for the key of an ended connection. */
   String sealed(SecretBox.Purpose purpose) {
     return switch (purpose) {
       case KEY -> keySealed;

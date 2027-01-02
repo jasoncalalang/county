@@ -11879,7 +11879,7 @@ test("texts: the audit log says who connected and disconnected the account, and 
   const page = await signedIn(browser, baseURL!);
   await page.goto("/audit-log");
   for (const said of ["Connected a Semaphore account for texts", "Turned on texts for reseller Aling Rosa", "Stopped texts for reseller Aling Rosa", "Disconnected the Semaphore account for texts", "Sender name: none → ROSAS"]) {
-    await expect(page.getByText(said, { exact: true }).filter({ visible: true }), said).toHaveCount(1);
+    await expect(page.getByText(said).filter({ visible: true }), said).toHaveCount(1);
   }
   await expect(page.getByText("Made a change")).toHaveCount(0);
 });

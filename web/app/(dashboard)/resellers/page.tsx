@@ -17,8 +17,10 @@ import { ResellerActions } from "../_components/reseller-actions";
 import { ResellerBalance } from "../_components/reseller-balance";
 import { ResellerBranchDialog, ResellerBranchLine } from "../_components/reseller-branch-dialog";
 import { ResellerDaysDialog, ResellerDaysLine } from "../_components/reseller-days-dialog";
+import { closing } from "../_components/dialog";
 import { LoadMore } from "../_components/load-more";
 import { ResellerLinkDialogs } from "../_components/reseller-link-dialogs";
+import { ResellerTextsDialog, ResellerTextsLine } from "../_components/reseller-texts";
 import { ResellerTierDialog } from "../_components/reseller-tier-dialog";
 import { SearchBox } from "../_components/search-box";
 import { Placeholder, useShell } from "../_components/shell";
@@ -34,6 +36,7 @@ type Modal =
   | { kind: "tier"; reseller: ResellerView }
   | { kind: "days"; reseller: ResellerView }
   | { kind: "branch"; reseller: ResellerView }
+  | { kind: "texts"; reseller: ResellerView }
   | null;
 
 export default function ResellersPage() {
@@ -101,6 +104,7 @@ export default function ResellersPage() {
       tiersLoaded={Boolean(tiers)}
       onOpen={(kind) => setModal({ kind, reseller: r })}
       onUnblock={() => action(r, "unblock")}
+      onTexts={replace}
     />
   );
 
@@ -170,6 +174,7 @@ export default function ResellersPage() {
                       <ResellerBranchLine reseller={r} />
                       <ResellerDaysLine reseller={r} />
                       <ResellerBalance reseller={r} />
+                      <ResellerTextsLine reseller={r} />
                     </td>
                     <td className={ui.num}>{formatMobile(r.mobile)}</td>
                     <td>{badge(r)}</td>
@@ -195,6 +200,7 @@ export default function ResellersPage() {
                 <ResellerBranchLine reseller={r} />
                 <ResellerDaysLine reseller={r} />
                 <ResellerBalance reseller={r} />
+                <ResellerTextsLine reseller={r} />
                 <div className={ui.small}>{tierLabel(r, tiers)}</div>
                 <div className={ui.small}>{expiry(r)}</div>
                 {rowActions(r)}
@@ -236,6 +242,12 @@ export default function ResellersPage() {
         reseller={modal?.kind === "branch" ? modal.reseller : null}
         onClose={close}
         onSaved={(updated) => (replace(updated), setModal(null))}
+      />
+
+      <ResellerTextsDialog
+        reseller={modal?.kind === "texts" ? modal.reseller : null}
+        onClose={close}
+        onSaved={(updated) => (replace(updated), setModal(closing(modal)))}
       />
 
       <ResellerLinkDialogs

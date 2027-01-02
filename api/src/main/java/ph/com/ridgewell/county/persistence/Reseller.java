@@ -47,6 +47,9 @@ public class Reseller extends PanacheEntityBase {
   @Column(name = "delivery_days")
   public Integer[] deliveryDays = new Integer[0];
 
+  /** Whether they are texted when an order of theirs is confirmed or cancelled (ADR 0028, 19). */
+  public boolean sms;
+
   public ResellerStatus currentStatus() {
     return Wire.parse(ResellerStatus.class, status);
   }

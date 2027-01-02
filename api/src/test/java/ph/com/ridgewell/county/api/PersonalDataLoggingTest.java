@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.agroal.api.AgroalDataSource;
+import io.quarkus.mailer.MockMailbox;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.quarkus.test.security.oidc.Claim;
@@ -21,8 +22,12 @@ import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ph.com.ridgewell.county.TestClock;
 import ph.com.ridgewell.county.paymongo.FakePayMongo;
 import ph.com.ridgewell.county.paymongo.Sessions;
+import ph.com.ridgewell.county.persistence.DispatchTimer;
+import ph.com.ridgewell.county.persistence.EmailRound;
+import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /**
  * A rejected SQL statement must not put the offending key value into the log: a reseller's mobile
@@ -36,6 +41,11 @@ class PersonalDataLoggingTest {
 
   FakePayMongo payMongo;
   @Inject AgroalDataSource dataSource;
+  @Inject MockMailbox mailbox;
+  @Inject EmailRound round;
+  @Inject DispatchTimer timer;
+  @Inject TestClock clock;
+  FakeSemaphore semaphore;
 
   private final List<String> captured = new ArrayList<>();
   private Handler handler;
@@ -74,6 +84,7 @@ class PersonalDataLoggingTest {
   @AfterEach
   void stopCapturing() {
     Logger.getLogger("").removeHandler(handler);
+    clock.release();
   }
 
   @Test
@@ -329,6 +340,93 @@ class PersonalDataLoggingTest {
                         || signing.stream().anyMatch(line::contains))
             .toList(),
         "a secret was written");
+  }
+
+  /** Plan PI19, C-X1, T8 and T13: Semaphore's key, and the number it is given and gives back. */
+  @Test
+  @TestSecurity(
+      user = "sms-logs",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "sms-logs")})
+  void aSemaphoreKeyAndWhoIsTextedAreWrittenNowhereAsText() throws Exception {
+    PaymentShop s;
+    SmsFixtures.nothingLeft(dataSource);
+    clock.pin(TestClock.manila(PaymentShop.TODAY + "T10:00:00"));
+    try (Connection c = dataSource.getConnection()) {
+      s = PaymentShop.make(c, "sms-logs");
+    }
+    List<String> said = new ArrayList<>();
+    String key = FakeSemaphore.key('q');
+    String echo = "[\"The key " + key + " of 639171234567 is not valid\"]";
+    semaphore.reset();
+    said.add(SmsApi.connect(key, "ROSA").then().statusCode(200).extract().asString());
+    for (int status : new int[] {401, 500, 200}) {
+      semaphore.answers(FakeSemaphore.ACCOUNT, status, echo);
+      said.add(
+          SmsApi.connect(key)
+              .then()
+              .statusCode(status == 500 ? 503 : 422)
+              .extract()
+              .asString());
+    }
+    semaphore.hangsUp(FakeSemaphore.ACCOUNT);
+    said.add(SmsApi.connect(key).then().statusCode(503).extract().asString());
+    said.add(SmsApi.connect(key + "-").then().statusCode(422).extract().asString());
+    said.add(SmsApi.connect(key, key).then().statusCode(422).extract().asString());
+
+    SmsApi.start(s.rosa().id()).then().statusCode(200);
+    PaymentApi.confirm(s.rosa().placed()).then().statusCode(200);
+    semaphore.answers(FakeSemaphore.SEND, 500, echo);
+    timer.text();
+    PaymentApi.cancel(s.rosa().placed()).then().statusCode(200);
+    semaphore.hangsUp(FakeSemaphore.SEND);
+    timer.text();
+    assertEquals(2, semaphore.texts().size());
+
+    said.add(SmsApi.list("").then().statusCode(200).extract().asString());
+    said.add(SmsApi.status().then().statusCode(200).extract().asString());
+    said.add(SmsApi.disconnect().then().statusCode(200).extract().asString());
+    said.add(
+        given().basePath("").get("/api/audit-log").then().statusCode(200).extract().asString());
+    semaphore.reset();
+
+    synchronized (captured) {
+      said.addAll(captured);
+    }
+    assertEquals(
+        List.of(),
+        said.stream()
+            .filter(line -> line.contains("qqqqqqqq") || line.contains("9171234567"))
+            .toList(),
+        "a key or a number was written");
+    try (Connection c = dataSource.getConnection()) {
+      assertEquals(List.of(), OnlineFixtures.tablesHolding(c, "qqqqqqqq"));
+    }
+  }
+
+  /** Plan PI19, B-G1, T8: the tests' mailer writes every email it takes to the log, if it is let. */
+  @Test
+  void whoIsMailedAndWhoDidItIsNotWrittenToTheLog() throws Exception {
+    EmailFixtures.nothingLeft(dataSource);
+    mailbox.clear();
+    var now = java.time.Instant.now();
+    String address = "nenita.umali." + java.util.UUID.randomUUID() + "@example.test";
+    try (Connection c = dataSource.getConnection()) {
+      var s = PaymentShop.make(c, "email-logs-" + java.util.UUID.randomUUID());
+      EmailFixtures.owner(c, s, address, now);
+      TestSql.execute(c, "UPDATE reseller SET name = 'Petronila' WHERE id = ?", s.rosa().id());
+      NotificationFixtures.placements(c, s, 1, now);
+      assertEquals(0, round.run());
+      assertEquals(1, mailbox.getMailsSentTo(address).size());
+    }
+    synchronized (captured) {
+      assertEquals(
+          List.of(),
+          captured.stream()
+              .filter(line -> line.contains("nenita.umali.") || line.contains("Petronila"))
+              .toList(),
+          "an address or a name reached the log");
+    }
   }
 
   /** What PayMongo says of a session, with the payer in it, and the refusals in its own words. */

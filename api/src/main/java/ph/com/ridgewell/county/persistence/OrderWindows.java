@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.Set;
 import ph.com.ridgewell.county.domain.Audit;
 import ph.com.ridgewell.county.domain.AuditChanges;
+import ph.com.ridgewell.county.domain.Manila;
 import ph.com.ridgewell.county.domain.OrderWindow;
 import ph.com.ridgewell.county.domain.Refusal;
 import ph.com.ridgewell.county.domain.Requests;
@@ -73,7 +74,7 @@ public class OrderWindows {
     Set<DayOfWeek> closed = new HashSet<>();
     for (Integer day : business.restrictedDays) closed.add(DayOfWeek.of(day));
     return OrderWindow.state(
-        now, Orders.ZONE, business.orderWindowStart, business.orderWindowEnd, closed);
+        now, Manila.ZONE, business.orderWindowStart, business.orderWindowEnd, closed);
   }
 
   /** A time such as {@code 08:00}, hours and minutes only, or null when none was sent. */

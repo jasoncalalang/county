@@ -68,6 +68,51 @@ class PackageDependencyTest {
     assertEquals(List.of(), hits(BASE.resolve("api"), payMongo));
   }
 
+  // Plan PI19, 3.5: what every client of another company's service uses, and nothing of county's.
+  @Test
+  void outboundKnowsNothingOfCountyAndHasTheBoundOnAnAnswer() throws IOException {
+    Path outbound = BASE.resolve("outbound");
+    assertTrue(Files.exists(outbound.resolve("BoundedBody.java")), "outbound has no BoundedBody");
+    assertEquals(
+        List.of(),
+        hits(outbound, Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.(?!outbound;)")));
+  }
+
+  // Plan PI19, B-X1
+  @Test
+  void mailKnowsOnlyTheDomainOnlyTheServicesKnowItAndOnlyTwoOfItKnowTheMailer()
+      throws IOException {
+    Pattern county = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.(?!domain\\b|mail;)");
+    assertEquals(List.of(), hits(BASE.resolve("mail"), county));
+    Pattern mail = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.mail\\b");
+    for (String other : List.of("domain", "api", "paymongo"))
+      assertEquals(List.of(), hits(BASE.resolve(other), mail));
+    assertEquals(List.of(), hits(BASE.resolve("mail"), Pattern.compile("\\bTransactional\\b")));
+    Pattern mailer = Pattern.compile("\\bio\\.(quarkus\\.mailer|vertx(\\.mutiny)?\\.ext\\.mail)\\b");
+    var naming =
+        hits(MAIN, mailer).stream()
+            .map(hit -> hit.substring(0, hit.indexOf(':')))
+            .distinct()
+            .sorted();
+    assertEquals(
+        Stream.of("mail/MailServer.java", "mail/Mailbox.java")
+            .map(file -> MAIN.relativize(BASE.resolve(file)).toString())
+            .toList(),
+        naming.toList());
+  }
+
+  // Plan PI19, C-X1
+  @Test
+  void semaphoreKnowsOnlyTheDomainAndOutboundAndOnlyTheServicesKnowIt() throws IOException {
+    Pattern county =
+        Pattern.compile(
+            "\\bph\\.com\\.ridgewell\\.county\\.(?!(domain|outbound)\\b|semaphore(;|\\.SemaphoreFailure))");
+    assertEquals(List.of(), hits(BASE.resolve("semaphore"), county));
+    Pattern semaphore = Pattern.compile("\\bph\\.com\\.ridgewell\\.county\\.semaphore\\b");
+    for (String other : List.of("domain", "api", "mail", "outbound", "paymongo"))
+      assertEquals(List.of(), hits(BASE.resolve(other), semaphore));
+  }
+
   @Test
   void noServiceLooksUpTheTenantThroughAStatic() throws IOException {
     assertEquals(List.of(), hits(MAIN, Pattern.compile("\\bOwners\\.tenant\\(")));

@@ -166,6 +166,7 @@ class ResellerListApiTest {
             "priceTierId",
             "deliveryDays",
             "branchId",
+            "sms",
             "owed",
             "credit"),
         all.json().getMap("items[0]").keySet());

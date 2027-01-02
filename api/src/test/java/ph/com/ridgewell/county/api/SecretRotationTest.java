@@ -51,6 +51,7 @@ class SecretRotationTest {
   }
 
   private static final Secret KEY = new Secret(OnlineApi.testKey('k'));
+  private static final Secret SMS_KEY = new Secret("s".repeat(32));
   private static final Secret WEBHOOK = new Secret("whsk_" + "w".repeat(24));
 
   /** What a run said it did. Other classes leave values behind, under keys this one does not have. */
@@ -58,7 +59,7 @@ class SecretRotationTest {
 
   private static final Pattern LINE =
       Pattern.compile(
-          "INFO Online payments: (\\d+) stored secrets were sealed again under the current key,"
+          "INFO Sealing key: (\\d+) stored secrets were sealed again under the current key,"
               + " (\\d+) did not open");
 
   @Inject AgroalDataSource source;
@@ -91,6 +92,24 @@ class SecretRotationTest {
         ended ? null : box.seal(KEY, new Place(tenant, hook, Purpose.KEY)),
         box.seal(WEBHOOK, new Place(tenant, hook, Purpose.WEBHOOK)),
         ended ? "2027-01-01T00:00:00Z" : null);
+  }
+
+  /** Stores a Semaphore account sealed under this key, or one that ended and has none. */
+  private static void texting(Connection c, SecretBox box, long tenant, String ref, boolean ended)
+      throws SQLException {
+    TestSql.execute(
+        c,
+        SmsFixtures.CONNECTION,
+        tenant,
+        ref,
+        ended ? null : box.seal(SMS_KEY, new Place(tenant, ref, Purpose.SMS)),
+        ended ? "2027-01-01T00:00:00Z" : null);
+  }
+
+  private List<Map<String, Object>> texting(long tenant) throws SQLException {
+    try (Connection c = source.getConnection()) {
+      return SmsFixtures.connections(c, tenant);
+    }
   }
 
   private List<Map<String, Object>> connections(long tenant) throws SQLException {
@@ -172,5 +191,67 @@ class SecretRotationTest {
     var row = connections(tenant).getFirst();
     assertNull(row.get("key_sealed"));
     assertNotEquals(sealed, row.get("webhook_sealed"));
+  }
+
+  // Plan PI19, C-S1, T14: counted together with those of online payments.
+  @Test
+  void theKeysOfSemaphoreAccountsAreSealedAgainAndCountedToo() throws SQLException {
+    var before = start();
+    long changed;
+    long lost;
+    long fresh;
+    try (Connection c = source.getConnection()) {
+      changed = TestOwners.createBusiness(c, "rotation-sms-changed");
+      lost = TestOwners.createBusiness(c, "rotation-sms-lost");
+      fresh = TestOwners.createBusiness(c, "rotation-sms-fresh");
+      stored(c, Boxes.of(PREVIOUS), changed, hook('f'), false);
+      texting(c, Boxes.of(PREVIOUS), changed, hook('g'), true);
+      texting(c, Boxes.of(PREVIOUS), changed, hook('h'), false);
+      texting(c, Boxes.of(Boxes.key()), lost, hook('i'), false);
+      texting(c, Boxes.of(CURRENT), fresh, hook('j'), false);
+    }
+    var ofLost = texting(lost);
+    var ofFresh = texting(fresh);
+
+    // Two values of the PayMongo account, and the one of the Semaphore account in use.
+    assertEquals(new Said(3, before.notOpened() + 1), start());
+
+    var ofChanged = texting(changed);
+    assertNull(ofChanged.getFirst().get("key_sealed"));
+    assertEquals(
+        Optional.of(SMS_KEY),
+        Boxes.of(CURRENT)
+            .open(
+                (String) ofChanged.getLast().get("key_sealed"),
+                new Place(changed, hook('h'), Purpose.SMS)));
+    assertEquals(ofLost, texting(lost));
+    assertEquals(ofFresh, texting(fresh));
+
+    assertEquals(new Said(0, before.notOpened() + 1), start());
+    assertEquals(ofChanged, texting(changed));
+  }
+
+  /** As the PayMongo account's: what the pod before erases does not come back. */
+  @Test
+  void aSemaphoreAccountEndedWhileTheStartWaitsForTheBusinessKeepsNoKey() throws Exception {
+    long tenant;
+    try (Connection c = source.getConnection()) {
+      tenant = TestOwners.createBusiness(c, "rotation-sms-ended");
+      texting(c, Boxes.of(PREVIOUS), tenant, hook('k'), false);
+    }
+    var said =
+        BlockedRequest.whileHeld(
+            source,
+            holder -> {
+              TestSql.rows(holder, "SELECT id FROM business WHERE id = ? FOR UPDATE", tenant);
+              TestSql.execute(
+                  holder,
+                  "UPDATE sms_connection SET key_sealed = NULL, ended_at = now() WHERE tenant_id = ?",
+                  tenant);
+            },
+            true,
+            this::start);
+    assertEquals(0, said.sealed());
+    assertNull(texting(tenant).getFirst().get("key_sealed"));
   }
 }

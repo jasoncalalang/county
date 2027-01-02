@@ -22,6 +22,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.api.ContractOperations.Operation;
 import ph.com.ridgewell.county.domain.Access;
+import ph.com.ridgewell.county.domain.Refusal;
+import ph.com.ridgewell.county.persistence.NotificationMarks;
+import ph.com.ridgewell.county.persistence.NotificationSettings;
+import ph.com.ridgewell.county.semaphore.FakeSemaphore;
 
 /**
  * Who may call what, over the whole contract: every operation is tried as each kind of caller, and
@@ -30,6 +34,8 @@ import ph.com.ridgewell.county.domain.Access;
 @QuarkusTest
 class StaffAccessApiTest {
   @Inject AgroalDataSource source;
+  @Inject NotificationMarks marks;
+  @Inject NotificationSettings settings;
 
   /** The operation with an empty body, or with everything it needs to be a valid request. */
   private static Response call(Operation operation, boolean valid) {
@@ -196,6 +202,10 @@ class StaffAccessApiTest {
                   token));
       long ingredient = RecipeShop.notForSale(c, tenant, "Pork", "kg").variant();
       long supplier = PurchaseFixtures.supplier(c, tenant, "Acme");
+      long order = deliveredOrder(c, tenant, reseller);
+      // A mark goes no further than what happened: with nothing told, none would ever be stored.
+      TestSql.execute(
+          c, NotificationFixtures.NOTIFICATION, reseller, "order_placed", order, null, tenant);
       return new World(
           tenant,
           product,
@@ -205,7 +215,7 @@ class StaffAccessApiTest {
           variant,
           SellingUnitFixtures.base(c, product),
           emptyLot(c, variant),
-          deliveredOrder(c, tenant, reseller),
+          order,
           ingredient,
           RecipeShop.run(c, variant, AuditRows.owner(c, tenant), "5"),
           supplier,
@@ -277,7 +287,13 @@ class StaffAccessApiTest {
               "payment",
               "payment_allocation",
               "payment_void",
-              "payment_connection"))
+              "payment_connection",
+              "sms_connection",
+              "sms_message",
+              "notification",
+              "notification_read",
+              "notification_setting",
+              "email_delivery"))
         parts.add(json(c, table, "tenant_id = ?", w.tenant));
       return String.join("\n", parts);
     }
@@ -328,9 +344,11 @@ class StaffAccessApiTest {
       boolean ownerOnly = AccessTable.at(Access.OWNER).contains(operation.key());
       for (boolean valid : List.of(false, true)) {
         var response = call(operation, valid);
-        boolean problem =
-            "Only the owner can do this".equals(response.jsonPath().getString("detail"));
-        if (ownerOnly != (response.statusCode() == 403 && problem))
+        // The answer is read only then: a 204 has no body to read.
+        boolean refused =
+            response.statusCode() == 403
+                && "Only the owner can do this".equals(response.jsonPath().getString("detail"));
+        if (ownerOnly != refused)
           wrong.add(
               operation.key() + (valid ? " valid" : " empty") + " -> " + response.statusCode());
       }
@@ -1320,6 +1338,54 @@ class StaffAccessApiTest {
     assertEquals(before, everythingOf(w));
   }
 
+  /** Plan PI19, A-Z1: a notification is every member's, and a mark their own. */
+  private static List<Response> notificationWalk() {
+    return NotificationApi.operations().stream()
+        .map(
+            operation -> {
+              String[] parts = operation.split(" ");
+              return given()
+                  .basePath("")
+                  .contentType("application/json")
+                  .body(AccessTable.validBody(operation))
+                  .request(parts[0], "/api/" + parts[1]);
+            })
+        .toList();
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-member-notifications",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-member-notifications")})
+  void aStaffMemberMakesEveryCallOfNotifications() throws SQLException {
+    world("access-member-notifications-owner", "access-member-notifications");
+    for (var answer : notificationWalk()) assertEquals(2, answer.statusCode() / 100);
+  }
+
+  @Test
+  @TestSecurity(
+      user = "access-removed-notifications",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-removed-notifications")})
+  void aRemovedStaffMemberIsNotFoundOnTheNotifications() throws SQLException {
+    World w = world("access-removed-notifications-owner", "access-removed-notifications");
+    try (Connection c = source.getConnection()) {
+      TestSql.execute(c, "DELETE FROM staff_member WHERE tenant_id = ?", w.tenant);
+    }
+    String before = everythingOf(w);
+    for (var answer : notificationWalk())
+      answer.then().statusCode(404).body("detail", is("Not found"));
+    assertEquals(before, everythingOf(w));
+    // AccessFilter answered those. Whoever is removed once it let them in gets this far.
+    String removed = "access-removed-notifications";
+    for (org.junit.jupiter.api.function.Executable change :
+        List.<org.junit.jupiter.api.function.Executable>of(
+            () -> marks.read(removed, 1), () -> settings.set(removed, true)))
+      assertEquals(Refusal.Kind.NOT_FOUND, assertThrows(Refusal.class, change).kind());
+    assertEquals(before, everythingOf(w));
+  }
+
   /** Plan PI14, Z1: the suppliers and the purchase orders, all of them the owner's. */
   private static final List<String> PURCHASING =
       List.of(
@@ -1724,6 +1790,31 @@ class StaffAccessApiTest {
       for (String body : List.of(OnlineApi.body(OnlineApi.testKey('s')), "{}", "not JSON"))
         refusedAsOwnerOnly(OnlineApi.send(body));
       refusedAsOwnerOnly(OnlineApi.disconnect());
+      assertEquals(before, everythingOf(w));
+    }
+  }
+
+  // Plan PI19, C-Z1, T10
+  @Test
+  @TestSecurity(
+      user = "access-staff-sms",
+      roles = {"user"})
+  @OidcSecurity(claims = {@Claim(key = "sub", value = "access-staff-sms")})
+  void staffAreRefusedTheSemaphoreAccountAndTheTextsAndNothingIsWritten() throws SQLException {
+    World w = world("access-staff-sms-owner", "access-staff-sms");
+    for (boolean connected : List.of(false, true)) {
+      if (connected)
+        try (Connection c = source.getConnection()) {
+          TestSql.execute(
+              c, SmsFixtures.CONNECTION, w.tenant, "staff".repeat(4) + "ab", "v1.none.none", null);
+        }
+      String before = everythingOf(w);
+      refusedAsOwnerOnly(SmsApi.status());
+      refusedAsOwnerOnly(SmsApi.list(""));
+      refusedAsOwnerOnly(SmsApi.list("?limit=zzz"));
+      for (String body : List.of(SmsApi.body(FakeSemaphore.key('s')), "{}", "not JSON"))
+        refusedAsOwnerOnly(SmsApi.send(body));
+      refusedAsOwnerOnly(SmsApi.disconnect());
       assertEquals(before, everythingOf(w));
     }
   }

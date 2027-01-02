@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import ph.com.ridgewell.county.domain.OrderRules.Status;
 import ph.com.ridgewell.county.domain.Paging.AuditKey;
+import ph.com.ridgewell.county.domain.Paging.NotificationKey;
 import ph.com.ridgewell.county.domain.Paging.OrderKey;
 import ph.com.ridgewell.county.domain.Paging.PaymentKey;
 import ph.com.ridgewell.county.domain.Paging.ProductKey;
@@ -20,6 +21,7 @@ import ph.com.ridgewell.county.domain.Paging.QuoteKey;
 import ph.com.ridgewell.county.domain.Paging.ReceivingKey;
 import ph.com.ridgewell.county.domain.Paging.ResellerKey;
 import ph.com.ridgewell.county.domain.Paging.RunKey;
+import ph.com.ridgewell.county.domain.Paging.SmsKey;
 
 /**
  * A cursor is a position in one list's order and nothing else (plan PI4, threat A1 and A3). The
@@ -394,5 +396,42 @@ class CursorsTest {
             b64("[\"pay\",51,52]"),
             b64("[\"pay\"]")))
       assertEquals(Optional.empty(), Cursors.PAYMENTS.decode(text), text);
+  }
+
+  @Test
+  void theCursorOfANotificationIsOfNoOtherListAndTheirsOfNoNotification() {
+    var key = new NotificationKey(51);
+    assertEquals("[\"n\",51]", unb64(Cursors.NOTIFICATIONS.encode(key)));
+    assertEquals(
+        Optional.of(key), Cursors.NOTIFICATIONS.decode(Cursors.NOTIFICATIONS.encode(key)));
+    for (var other : List.of(Cursors.PAYMENTS, Cursors.AUDIT, Cursors.MOVEMENTS))
+      assertEquals(Optional.empty(), other.decode(Cursors.NOTIFICATIONS.encode(key)));
+    for (String text :
+        List.of(
+            Cursors.PAYMENTS.encode(new PaymentKey(51)),
+            b64("[\"n\",0]"),
+            b64("[\"n\",-1]"),
+            b64("[\"n\",\"51\"]"),
+            b64("[\"n\",51,52]"),
+            b64("[\"n\"]")))
+      assertEquals(Optional.empty(), Cursors.NOTIFICATIONS.decode(text), text);
+  }
+
+  @Test
+  void theCursorOfATextIsOfNoOtherListAndTheirsOfNoText() {
+    var key = new SmsKey(51);
+    assertEquals("[\"t\",51]", unb64(Cursors.SMS.encode(key)));
+    assertEquals(Optional.of(key), Cursors.SMS.decode(Cursors.SMS.encode(key)));
+    for (var other : List.of(Cursors.PAYMENTS, Cursors.NOTIFICATIONS, Cursors.MOVEMENTS))
+      assertEquals(Optional.empty(), other.decode(Cursors.SMS.encode(key)));
+    for (String text :
+        List.of(
+            Cursors.NOTIFICATIONS.encode(new NotificationKey(51)),
+            b64("[\"t\",0]"),
+            b64("[\"t\",-1]"),
+            b64("[\"t\",\"51\"]"),
+            b64("[\"t\",51,52]"),
+            b64("[\"t\"]")))
+      assertEquals(Optional.empty(), Cursors.SMS.decode(text), text);
   }
 }

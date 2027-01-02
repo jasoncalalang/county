@@ -17,16 +17,14 @@ public class SecretRotation {
   @Inject Provider<SecretBox> box;
   @Inject OnlineLog log;
   @Inject SecretResealing resealing;
+  @Inject SmsResealing texts;
 
   public void atStart(@Observes StartupEvent start) {
     if (!box.get().available()) return;
-    int sealed = 0;
-    int notOpened = 0;
-    for (long tenantId : resealing.sealedUnderAnotherKey()) {
-      var again = resealing.sealAgain(tenantId);
-      sealed += again.sealed();
-      notOpened += again.notOpened();
-    }
-    log.sealedAgain(sealed, notOpened);
+    var all = SecretResealing.SealedAgain.NONE;
+    for (long tenantId : resealing.sealedUnderAnotherKey())
+      all = all.and(resealing.sealAgain(tenantId));
+    for (long tenantId : texts.sealedUnderAnotherKey()) all = all.and(texts.sealAgain(tenantId));
+    log.sealedAgain(all.sealed(), all.notOpened());
   }
 }

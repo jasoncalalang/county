@@ -78,20 +78,62 @@ class ReportWordingTest {
           "api/PaymentWebhookResource.java",
           "api/ResellerPaymentResource.java",
           "api/SecretDeserializer.java",
-          "paymongo/BoundedBody.java",
+          // PI19
+          "domain/NotificationLetters.java",
+          "domain/NotificationRecords.java",
+          "domain/NotificationRules.java",
+          "mail/MailFailure.java",
+          "persistence/DispatchLog.java",
+          "persistence/DispatchTimer.java",
+          "persistence/EmailDelivery.java",
+          "persistence/EmailFanOut.java",
+          "persistence/EmailOutbox.java",
+          "persistence/EmailRound.java",
+          "persistence/Notices.java",
+          "persistence/Notification.java",
+          "persistence/NotificationLists.java",
+          "persistence/NotificationMarks.java",
+          "persistence/NotificationRead.java",
+          "persistence/NotificationSetting.java",
+          "persistence/NotificationSettings.java",
+          "api/NotificationInputs.java",
+          "api/NotificationViews.java",
+          "api/OwnerNotificationResource.java",
+          "domain/SmsDue.java",
+          "domain/SmsRecords.java",
+          "domain/SmsRules.java",
+          "domain/SmsText.java",
+          "persistence/ResellerTexts.java",
+          "persistence/SmsConnection.java",
+          "persistence/SmsConnectionStore.java",
+          "persistence/SmsConnections.java",
+          "persistence/SmsLists.java",
+          "persistence/SmsMessage.java",
+          "persistence/SmsOutbox.java",
+          "persistence/SmsQueue.java",
+          "persistence/SmsResealing.java",
+          "persistence/SmsRound.java",
+          "api/OwnerSmsResource.java",
+          "api/SmsInputs.java",
+          "api/SmsViews.java",
+          "mail/Mailbox.java",
+          "outbound/BoundedBody.java",
           "paymongo/PayMongoJson.java",
           "paymongo/PayMongoSignature.java",
-          "paymongo/ProviderFailure.java");
+          "paymongo/ProviderFailure.java",
+          "semaphore/SemaphoreClient.java",
+          "semaphore/SemaphoreFailure.java");
 
-  /** Plan PI17, B-X2: a new one cannot be left out without a word. */
+  /** Plan PI17, B-X2, and PI19, 3.7: a new one cannot be left out without a word. */
   @Test
-  void everySourceOfOnlinePaymentsIsAmongThemButTheOneThatWritesPayMongosNames()
+  void everySourceOfOnlinePaymentsAndOfTextsIsAmongThemButTheOneThatWritesPayMongosNames()
       throws IOException {
     List<String> missing = new ArrayList<>();
     try (var files = Files.walk(BASE)) {
       for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
         String source = BASE.relativize(file).toString().replace('\\', '/');
-        if (source.matches("paymongo/.*|.*/[A-Za-z]*(Online|Payment|Secret)[A-Za-z]*\\.java")
+        if (source.matches(
+                "(paymongo|semaphore)/.*|.*/[A-Za-z]*(Online|Payment|Secret|Sms)[A-Za-z]*\\.java")
             && !SOURCES.contains(source)) missing.add(source);
       }
     }

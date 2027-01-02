@@ -52,6 +52,12 @@ public final class Paging {
   /** The payments of a reseller come by id, newest first. */
   public record PaymentKey(long id) {}
 
+  /** What a member is told of comes by id, newest first. */
+  public record NotificationKey(long id) {}
+
+  /** The texts to resellers come by id, newest first. */
+  public record SmsKey(long id) {}
+
   /** Purchase orders come by number, newest first. */
   public record PurchaseKey(long number) {}
 

@@ -31,6 +31,7 @@ public class BranchStructureTest {
       List.of(
           "CutoffOverride",
           "DeliveryBlackout",
+          "Notification",
           "ProductionRun",
           "PurchaseOrder",
           "Reseller",

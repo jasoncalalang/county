@@ -29,11 +29,13 @@ import ph.com.ridgewell.county.domain.Results;
 @ApplicationScoped
 public class OrderActions {
   @Inject Clock clock;
+  @Inject Notices notices;
   @Inject OrderHistory history;
   @Inject Orders orders;
   @Inject ResellerLinks links;
   @Inject StockLevels stock;
   @Inject Tenants tenants;
+  @Inject SmsQueue texts;
 
   @Transactional
   public OwnerOrder confirm(String subject, long orderId) {
@@ -42,6 +44,7 @@ public class OrderActions {
     Instant at = Times.now(clock);
     var from = move(order, CONFIRMED, OWNER);
     order.confirmedAt = at;
+    texts.confirmed(order);
     return recordedBy(caller, order, from, CONFIRMED, at);
   }
 
@@ -52,6 +55,7 @@ public class OrderActions {
     Instant at = Times.now(clock);
     var from = move(order, CANCELLED, OWNER);
     order.cancelledAt = at;
+    texts.cancelled(order);
     return recordedBy(caller, order, from, CANCELLED, at);
   }
 
@@ -63,6 +67,7 @@ public class OrderActions {
     var from = move(order, CANCELLED, RESELLER);
     order.cancelledAt = at;
     history.byReseller(order, from, CANCELLED, reseller.id, at);
+    notices.cancelled(order);
     SalesOrder.flush();
     return orders.resellerView(order);
   }

@@ -244,6 +244,13 @@ class ResourceStructureTest {
             operation ->
                 operation.matches(
                     "[A-Z]+ (settings/online-payments|orders/\\{id}/online-payment/check)"));
+    // And the notifications, which PI19 added after that.
+    before
+        .keySet()
+        .removeIf(
+            operation ->
+                operation.matches(
+                    "[A-Z]+ (notifications(/.*)?|settings/sms|sms-messages|resellers/\\{id}/sms/(start|stop))"));
     // The tier price of a product as a whole was among them, until PI10 removed it.
     before.put("PUT products/{id}/tier-prices/{tierId}", Access.OWNER);
     before.put("DELETE products/{id}/tier-prices/{tierId}", Access.OWNER);
@@ -291,6 +298,7 @@ class ResourceStructureTest {
     areas.put("resellers/{id}/receivable", "OwnerPaymentResource");
     areas.put("orders/{id}/credit", "OwnerPaymentResource");
     areas.put("orders/{id}/online-payment", "OwnerOnlinePaymentResource");
+    areas.put("resellers/{id}/sms", "OwnerSmsResource");
     areas.put("resellers/{id}/branch", "OwnerBranchResource");
     areas.put("branches", "OwnerBranchResource");
     areas.put("payments", "OwnerPaymentResource");
@@ -303,6 +311,8 @@ class ResourceStructureTest {
     areas.put("settings/order-window", "OwnerOrderWindowResource");
     areas.put("settings/delivery-calendar", "OwnerDeliveryCalendarResource");
     areas.put("settings/online-payments", "OwnerOnlinePaymentResource");
+    areas.put("settings/sms", "OwnerSmsResource");
+    areas.put("sms-messages", "OwnerSmsResource");
     areas.put("settings", "OwnerResource");
     areas.put("staff", "OwnerStaffResource");
     areas.put("invitations", "InvitationResource");
@@ -313,6 +323,7 @@ class ResourceStructureTest {
     areas.put("suppliers", "OwnerSupplierResource");
     areas.put("purchase-orders", "OwnerPurchaseOrderResource");
     areas.put("receiving", "OwnerReceivingResource");
+    areas.put("notifications", "OwnerNotificationResource");
     areas.put("webhooks", "PaymentWebhookResource");
     areas.put("me", "AccountResource");
     areas.put("tenants", "AccountResource");
@@ -596,11 +607,40 @@ class ResourceStructureTest {
     assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
-  /** Plan PI17, 3.8. */
+  /** Plan PI19, 3.3 and A-Z1. */
   @Test
-  void fiftyFiveOperationsAreForEveryMemberAndSixtyFiveForTheOwner() {
-    assertEquals(55, count(AccessTable.LEVELS, Access.MEMBER));
-    assertEquals(65, count(AccessTable.LEVELS, Access.OWNER));
+  void theNotificationsAreOnlyInTheirOwnResourceAndForEveryMember() {
+    only(
+        Access.MEMBER,
+        "OwnerNotificationResource",
+        "GET notifications",
+        "GET notifications/count",
+        "POST notifications/read",
+        "GET notifications/settings",
+        "PUT notifications/settings");
+  }
+
+  /** Plan PI19, 3.7. */
+  @Test
+  void soManyOperationsAreForEveryMemberAndSoManyForTheOwner() {
+    assertEquals(61, count(AccessTable.LEVELS, Access.MEMBER));
+    assertEquals(70, count(AccessTable.LEVELS, Access.OWNER));
+  }
+
+  /** Plan PI19, 3.5: {@link AccessTable} has the level of each. */
+  @Test
+  void theTextsAreOnlyInTheirOwnAuthenticatedResource() {
+    assertEquals(
+        Set.of(
+            "GET settings/sms",
+            "PUT settings/sms",
+            "DELETE settings/sms",
+            "GET sms-messages",
+            "POST resellers/{id}/sms/start",
+            "POST resellers/{id}/sms/stop"),
+        operations("OwnerSmsResource"));
+    Class<?> resource = load(API + "OwnerSmsResource");
+    assertTrue(resource != null && resource.isAnnotationPresent(Authenticated.class));
   }
 
   /** Plan PI17, 3.6. */

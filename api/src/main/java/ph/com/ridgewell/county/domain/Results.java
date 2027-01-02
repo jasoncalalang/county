@@ -429,6 +429,7 @@ public final class Results {
       Long priceTierId,
       List<Integer> deliveryDays,
       long branchId,
+      boolean sms,
       BigDecimal owed,
       BigDecimal credit) {}
 

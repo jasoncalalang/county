@@ -43,6 +43,12 @@ public final class NotificationRules {
    */
   public static final int EMAILS_A_DAY = 100;
 
+  /**
+   * So many of them the events of one reseller make, so that one link does not use up the day of
+   * everybody else. While they made none, one goes to all who want it although those are more.
+   */
+  public static final int EMAILS_OF_A_RESELLER_A_DAY = 50;
+
   /** So long after its event an email still goes, or is tried again. */
   private static final Duration EMAIL_WORTH = Duration.ofHours(24);
 
@@ -98,7 +104,9 @@ public final class NotificationRules {
   /** Whether an event of such a day makes an email for each of so many who want it, or for nobody. */
   public static boolean makesEmail(EmailDay day, int wanting) {
     return day.earlierOfReseller() < EMAIL_EVENTS_A_DAY
-        && day.madeOfBusiness() + wanting <= EMAILS_A_DAY;
+        && day.madeOfBusiness() + wanting <= EMAILS_A_DAY
+        && (day.madeOfReseller() == 0
+            || day.madeOfReseller() + wanting <= EMAILS_OF_A_RESELLER_A_DAY);
   }
 
   /** An email whose sending was begun by then is begun again. */

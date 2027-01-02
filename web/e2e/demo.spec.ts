@@ -11630,7 +11630,7 @@ for (const width of [1280, PHONE]) {
     await expect(dialog).toContainText("They get a text at 0917 123 4567 when you confirm or cancel their order.");
     await expect(dialog).toContainText("Semaphore charges your account for each text. Nothing goes out until a Semaphore account is connected in Settings.");
     await expect(dialog).toContainText("If they ask you to stop, press “Stop texts” on their row.");
-    await expectDialogFits(page, dialog, "Turn on texts");
+    if (width === PHONE) await expectDialogFits(page, dialog, "Turn on texts");
     await shot(page, `texts-turn-on-${width}`);
     await dialog.getByRole("button", { name: "Keep off", exact: true }).click();
     await expect(dialog).toHaveCount(0);

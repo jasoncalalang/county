@@ -13,6 +13,7 @@ import jakarta.inject.Inject;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -135,7 +136,8 @@ class EmailCeilingApiTest {
   void theDayIsManilasAndTheNextOneBeginsAgain() throws SQLException {
     try (Connection c = source.getConnection()) {
       var s = shop(c);
-      var midnight = TestClock.manila("2027-01-01T00:00:00");
+      var midnight =
+          TestClock.manila(LocalDate.parse(PaymentShop.TODAY).plusDays(1) + "T00:00:00");
       var last = midnight.minusSeconds(1);
       EmailFixtures.made(c, s.ben(), 50, TestClock.manila(PaymentShop.TODAY + "T00:00:00"));
       EmailFixtures.made(c, s.ben(), 49, last);
